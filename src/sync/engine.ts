@@ -19,6 +19,12 @@ const REQUEST_DELAY_MS = 1_000
 const MIN_GAP_MS = 20_000
 /** A cycle starts over when another device saved first. This is how many rounds it gets. */
 const MAX_ROUNDS = 4
+/**
+ * After a hiccup (no connection, GitHub busy) sync tries again by itself: first after the
+ * first wait, then after the next, and from then on after the longest wait.
+ */
+const RETRY_WAITS_MS = [30_000, 60_000, 120_000, 300_000]
+const LONGEST_RETRY_WAIT_MS = 900_000
 
 const NOTHING_REMEMBERED: SyncMemory = { settings: null, uploadedPhotoIds: [], lastSyncedAt: null }
 
@@ -64,6 +70,15 @@ function sameRepository(a: SyncSettings | null, b: SyncSettings): boolean {
   return a !== null && a.owner === b.owner && a.repo === b.repo
 }
 
+/** True for a failure that may be gone the next time, without the user doing anything. */
+function isHiccup(status: SyncStatus): boolean {
+  if (status.state === 'offline') return true
+  return (
+    status.state === 'needs-attention' &&
+    (status.reason === 'server' || status.reason === 'rate-limit')
+  )
+}
+
 /** How a cycle that failed shows in the status. */
 function failureStatus(error: unknown): SyncStatus {
   if (!(error instanceof RemoteError)) {
@@ -87,9 +102,11 @@ export function createSync({ device, openRemote, checkAccess, now }: SyncDeps): 
   let turn = Promise.resolve()
   /** The cycle that is waiting for its turn, if any. */
   let waiting: Promise<void> | null = null
-  /** The sync booked by request(). */
+  /** The sync booked for later, by request() or as a retry. */
   let timer: ReturnType<typeof setTimeout> | undefined
   let lastStartedAt = -Infinity
+  /** How many cycles in a row ended in a hiccup. */
+  let hiccups = 0
 
   function setStatus(next: SyncStatus): void {
     status = next
@@ -191,14 +208,37 @@ export function createSync({ device, openRemote, checkAccess, now }: SyncDeps): 
     }
   }
 
+  function unbook(): void {
+    clearTimeout(timer)
+    timer = undefined
+  }
+
+  /** Books a cycle for later, in place of any that was booked before. */
+  function book(wait: number): void {
+    unbook()
+    timer = setTimeout(() => {
+      timer = undefined
+      void runCycle()
+    }, wait)
+  }
+
   async function cycle(): Promise<void> {
     const { settings } = memory
     if (!settings) return
     // This cycle takes every change made up to now with it, so the booked sync can go.
-    clearTimeout(timer)
+    unbook()
     lastStartedAt = now()
     setStatus({ state: 'syncing' })
-    setStatus(await outcome(settings))
+    const result = await outcome(settings)
+    setStatus(result)
+
+    if (!isHiccup(result)) {
+      hiccups = 0
+      return
+    }
+    // A request made during this cycle has already booked the next one, and sooner.
+    if (timer === undefined) book(RETRY_WAITS_MS[hiccups] ?? LONGEST_RETRY_WAIT_MS)
+    hiccups += 1
   }
 
   /**
@@ -247,16 +287,15 @@ export function createSync({ device, openRemote, checkAccess, now }: SyncDeps): 
 
     disconnect: () =>
       inTurn(async () => {
-        clearTimeout(timer)
+        unbook()
+        hiccups = 0
         await remember(NOTHING_REMEMBERED)
         setStatus({ state: 'off' })
       }),
 
     request() {
       if (!memory.settings) return
-      clearTimeout(timer)
-      const wait = Math.max(REQUEST_DELAY_MS, lastStartedAt + MIN_GAP_MS - now())
-      timer = setTimeout(() => void runCycle(), wait)
+      book(Math.max(REQUEST_DELAY_MS, lastStartedAt + MIN_GAP_MS - now()))
     },
 
     syncNow: runCycle,

@@ -747,6 +747,93 @@ describe('when cycles run', () => {
   })
 })
 
+describe('after a failure', () => {
+  test('a hiccup is tried again without anyone asking, a little later each time', async () => {
+    const repository = fakeRepository()
+    const phone = fakeDevice(repository)
+    phone.save(recipe('stew', 'Beef stew', 5))
+    repository.fail('server')
+
+    await phone.sync.connect(SETTINGS)
+    expect(count(repository, 'readData')).toBe(1)
+
+    await vi.advanceTimersByTimeAsync(29_999)
+    expect(count(repository, 'readData')).toBe(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(count(repository, 'readData')).toBe(2)
+
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(count(repository, 'readData')).toBe(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(count(repository, 'readData')).toBe(3)
+
+    repository.recover()
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(phone.sync.getStatus().state).toBe('synced')
+    expect(sameRows(repository.doc(), phone.doc())).toBe(true)
+
+    // Once it has worked, nothing more is booked.
+    const calls = repository.calls.length
+    await vi.advanceTimersByTimeAsync(3_600_000)
+    expect(repository.calls).toHaveLength(calls)
+  })
+
+  test('being offline is tried again the same way', async () => {
+    const repository = fakeRepository()
+    const phone = fakeDevice(repository)
+    repository.fail('offline')
+
+    await phone.sync.connect(SETTINGS)
+    repository.recover()
+    await vi.advanceTimersByTimeAsync(30_000)
+
+    expect(phone.sync.getStatus().state).toBe('synced')
+  })
+
+  test('a problem only the user can fix is not tried again', async () => {
+    const repository = fakeRepository()
+    const phone = fakeDevice(repository)
+    repository.fail('auth')
+
+    await phone.sync.connect(SETTINGS)
+    await vi.advanceTimersByTimeAsync(3_600_000)
+
+    expect(count(repository, 'readData')).toBe(1)
+    expect(phone.sync.getStatus()).toEqual({ state: 'needs-attention', reason: 'auth' })
+  })
+
+  test('a change made while waiting to retry is sent sooner than the retry', async () => {
+    const repository = fakeRepository()
+    const phone = fakeDevice(repository)
+    repository.fail('server')
+    await phone.sync.connect(SETTINGS)
+    await vi.advanceTimersByTimeAsync(30_000)
+    // The second failure booked a retry a minute away.
+    expect(count(repository, 'readData')).toBe(2)
+
+    repository.recover()
+    phone.save(recipe('stew', 'Beef stew', 5))
+    phone.sync.request()
+    await vi.advanceTimersByTimeAsync(20_000)
+
+    expect(phone.sync.getStatus().state).toBe('synced')
+    expect(Object.keys(repository.doc().recipes)).toEqual(['stew'])
+  })
+
+  test('turning sync off cancels the retry', async () => {
+    const repository = fakeRepository()
+    const phone = fakeDevice(repository)
+    repository.fail('server')
+    await phone.sync.connect(SETTINGS)
+
+    await phone.sync.disconnect()
+    await vi.advanceTimersByTimeAsync(3_600_000)
+
+    expect(count(repository, 'readData')).toBe(1)
+    expect(phone.sync.getStatus()).toEqual({ state: 'off' })
+  })
+})
+
 describe('the status', () => {
   test('is announced to subscribers at every change, until they unsubscribe', async () => {
     const repository = fakeRepository()
