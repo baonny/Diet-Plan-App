@@ -1,0 +1,212 @@
+import { describe, expect, test } from 'vitest'
+import { PROTEIN_BANK, emptyDoc, parseDoc } from './doc'
+import {
+  activeProteins,
+  addProtein,
+  isProteinNameTaken,
+  proteinName,
+  removeProtein,
+  renameProtein,
+  restoreProtein,
+  suggestedProteins,
+} from './proteins'
+import type { Command, Doc } from './types'
+
+function deepFreeze<T>(value: T): T {
+  if (typeof value === 'object' && value !== null) {
+    Object.values(value).forEach(deepFreeze)
+    Object.freeze(value)
+  }
+  return value
+}
+
+/** Every doc in these tests is frozen, so a function that changed its input would throw. */
+function apply(doc: Doc, command: Command, stamp = 5): Doc {
+  return deepFreeze(command(deepFreeze(doc), { stamp, today: '2026-12-30', newId: () => 'unused' }))
+}
+
+const start = deepFreeze(emptyDoc())
+
+function names(doc: Doc): string[] {
+  return activeProteins(doc).map((protein) => protein.name)
+}
+
+describe('activeProteins', () => {
+  test('lists the proteins in use from A to Z, whatever their capitals', () => {
+    const doc = apply(apply(start, addProtein('eggs')), addProtein('Duck'))
+    expect(names(doc)).toEqual(['Beef', 'Chicken', 'Duck', 'eggs', 'Fish', 'Pork', 'Tofu'])
+  })
+
+  test('leaves out removed proteins', () => {
+    expect(names(apply(start, removeProtein('pork')))).toEqual(['Beef', 'Chicken', 'Fish', 'Tofu'])
+  })
+})
+
+describe('proteinName', () => {
+  test('gives the name of a protein, also after it was removed', () => {
+    expect(proteinName(start, 'tofu')).toBe('Tofu')
+    expect(proteinName(apply(start, removeProtein('tofu')), 'tofu')).toBe('Tofu')
+  })
+
+  test('says Unknown when there is no such protein', () => {
+    expect(proteinName(start, 'unicorn')).toBe('Unknown')
+  })
+})
+
+describe('suggestedProteins', () => {
+  test('offers the ready-made names that are not in use', () => {
+    expect(suggestedProteins(start)).toEqual(PROTEIN_BANK)
+
+    const withEggs = apply(start, addProtein('Eggs'))
+    expect(suggestedProteins(withEggs)).not.toContain('Eggs')
+    expect(suggestedProteins(withEggs)).toHaveLength(PROTEIN_BANK.length - 1)
+  })
+
+  test('offers a name again once that protein is removed', () => {
+    const removed = apply(apply(start, addProtein('Eggs')), removeProtein('eggs'))
+    expect(suggestedProteins(removed)).toContain('Eggs')
+  })
+
+  test('does not offer a name that another protein was renamed to', () => {
+    const renamed = apply(start, renameProtein('fish', 'Shrimp'))
+    expect(suggestedProteins(renamed)).not.toContain('Shrimp')
+  })
+})
+
+describe('isProteinNameTaken', () => {
+  test('spots a name that is in use, however it is typed', () => {
+    expect(isProteinNameTaken(start, 'Chicken')).toBe(true)
+    expect(isProteinNameTaken(start, '  chicken ')).toBe(true)
+    expect(isProteinNameTaken(start, 'Eggs')).toBe(false)
+  })
+
+  test('a removed protein does not hold on to its name', () => {
+    expect(isProteinNameTaken(apply(start, removeProtein('chicken')), 'Chicken')).toBe(false)
+  })
+
+  test('a protein does not clash with itself', () => {
+    expect(isProteinNameTaken(start, 'CHICKEN', 'chicken')).toBe(false)
+    expect(isProteinNameTaken(start, 'Beef', 'chicken')).toBe(true)
+  })
+
+  test('after a rename the new name is taken and the old name is free again', () => {
+    const renamed = apply(start, renameProtein('fish', 'Salmon'))
+    expect(isProteinNameTaken(renamed, 'salmon')).toBe(true)
+    expect(isProteinNameTaken(renamed, 'Fish')).toBe(false)
+    expect(isProteinNameTaken(renamed, 'Salmon', 'fish')).toBe(false)
+  })
+})
+
+describe('addProtein', () => {
+  test('adds a new protein under the id made from its name', () => {
+    const doc = apply(start, addProtein('  Beans & lentils '), 7)
+    expect(doc.proteins['beans-lentils']).toEqual({
+      id: 'beans-lentils',
+      updatedAt: 7,
+      deleted: false,
+      name: 'Beans & lentils',
+    })
+    expect(doc.proteins.beef).toBe(start.proteins.beef)
+  })
+
+  test('adding a removed name again brings that protein back, spelled as typed now', () => {
+    const removed = apply(apply(start, addProtein('Eggs'), 5), removeProtein('eggs'), 6)
+    const back = apply(removed, addProtein('eggs'), 7)
+    expect(back.proteins.eggs).toEqual({ id: 'eggs', updatedAt: 7, deleted: false, name: 'eggs' })
+    expect(Object.keys(back.proteins)).toHaveLength(Object.keys(removed.proteins).length)
+  })
+
+  test('adding a name that is in use changes nothing', () => {
+    expect(apply(start, addProtein('BEEF'), 7)).toBe(start)
+    expect(apply(start, addProtein(' beef '), 7)).toBe(start)
+  })
+
+  test('the old name of a renamed protein makes a second protein, not a rename back', () => {
+    const renamed = apply(start, renameProtein('fish', 'Salmon'), 6)
+    const doc = apply(renamed, addProtein('Fish'), 7)
+    expect(doc.proteins.fish?.name).toBe('Salmon')
+    expect(doc.proteins.unused).toEqual({
+      id: 'unused',
+      updatedAt: 7,
+      deleted: false,
+      name: 'Fish',
+    })
+    expect(names(doc)).toContain('Fish')
+    expect(names(doc)).toContain('Salmon')
+  })
+
+  test('a protein that was renamed and then removed comes back under its new name', () => {
+    const renamed = apply(start, renameProtein('fish', 'Salmon'), 6)
+    const removed = apply(renamed, removeProtein('fish'), 7)
+    const back = apply(removed, addProtein('salmon'), 8)
+    expect(back.proteins.fish).toEqual({ id: 'fish', updatedAt: 8, deleted: false, name: 'salmon' })
+    expect(Object.keys(back.proteins)).toHaveLength(Object.keys(removed.proteins).length)
+  })
+
+  test('a name with no letters or numbers changes nothing', () => {
+    expect(apply(start, addProtein(''))).toBe(start)
+    expect(apply(start, addProtein('   '))).toBe(start)
+    expect(apply(start, addProtein(' & '))).toBe(start)
+  })
+})
+
+describe('renameProtein', () => {
+  test('changes the name and keeps the id', () => {
+    const doc = apply(start, renameProtein('fish', '  Fish & seafood '), 7)
+    expect(doc.proteins.fish).toEqual({
+      id: 'fish',
+      updatedAt: 7,
+      deleted: false,
+      name: 'Fish & seafood',
+    })
+    expect(Object.keys(doc.proteins)).toHaveLength(5)
+  })
+
+  test('renames a removed protein without bringing it back', () => {
+    const doc = apply(apply(start, removeProtein('fish')), renameProtein('fish', 'Seafood'))
+    expect(doc.proteins.fish).toMatchObject({ name: 'Seafood', deleted: true })
+  })
+
+  test('a blank name, the same name or a missing protein changes nothing', () => {
+    expect(apply(start, renameProtein('fish', '  '))).toBe(start)
+    expect(apply(start, renameProtein('fish', ' & '))).toBe(start)
+    expect(apply(start, renameProtein('fish', ' Fish '))).toBe(start)
+    expect(apply(start, renameProtein('unicorn', 'Horse'))).toBe(start)
+  })
+})
+
+describe('removeProtein and restoreProtein', () => {
+  test('removing hides a protein but keeps its row, and restoring undoes it', () => {
+    const removed = apply(start, removeProtein('pork'), 7)
+    expect(removed.proteins.pork).toEqual({ id: 'pork', updatedAt: 7, deleted: true, name: 'Pork' })
+
+    const restored = apply(removed, restoreProtein('pork'), 9)
+    expect(restored.proteins.pork).toEqual({
+      id: 'pork',
+      updatedAt: 9,
+      deleted: false,
+      name: 'Pork',
+    })
+  })
+
+  test('nothing changes when the protein is missing or already that way', () => {
+    expect(apply(start, removeProtein('unicorn'))).toBe(start)
+    expect(apply(start, restoreProtein('unicorn'))).toBe(start)
+    expect(apply(start, restoreProtein('pork'))).toBe(start)
+
+    const removed = apply(start, removeProtein('pork'))
+    expect(apply(removed, removeProtein('pork'))).toBe(removed)
+  })
+})
+
+describe('what the protein commands save', () => {
+  test('passes the check that synced data goes through', () => {
+    const changes = [
+      addProtein('Beans & lentils'),
+      renameProtein('fish', 'Salmon'),
+      removeProtein('pork'),
+    ]
+    const doc = changes.reduce((current, command) => apply(current, command), start)
+    expect(parseDoc(JSON.parse(JSON.stringify(doc)))).toEqual({ ok: true, doc })
+  })
+})
