@@ -3,6 +3,7 @@ import {
   APP_ID,
   DocSchema,
   SCHEMA_VERSION,
+  type Dish,
   type Doc,
   type Id,
   type Protein,
@@ -65,6 +66,11 @@ export function putRow<T extends TableName>(doc: Doc, table: T, row: RowOf<T>): 
 /** The rows that have not been removed. */
 export function live<T extends { deleted: boolean }>(rows: Record<Id, T>): T[] {
   return Object.values(rows).filter((row) => !row.deleted)
+}
+
+/** The dishes of a plan that have not been removed, cooked or not. */
+export function planDishes(doc: Doc, planId: Id): Dish[] {
+  return live(doc.dishes).filter((dish) => dish.planId === planId)
 }
 
 export type ParseResult =
