@@ -1,0 +1,90 @@
+import { BookOpen, CalendarDays, Settings, ShoppingBasket } from 'lucide-react'
+import { MotionConfig } from 'motion/react'
+import { useRef } from 'react'
+import { Link, Outlet, ScrollRestoration, useLocation } from 'react-router'
+import { ToastProvider } from '../ui/Toasts'
+
+const tabs = [
+  { to: '/', label: 'Plan', icon: CalendarDays },
+  { to: '/recipes', label: 'Recipes', icon: BookOpen },
+  { to: '/groceries', label: 'Groceries', icon: ShoppingBasket },
+  { to: '/settings', label: 'Settings', icon: Settings },
+]
+
+function isUnder(path: string, base: string): boolean {
+  return path === base || path.startsWith(`${base}/`)
+}
+
+/** The tab a screen belongs to. Plans belong to Plan, except a plan's grocery list. */
+function tabOf(path: string): string | undefined {
+  if (isUnder(path, '/plans')) return path.endsWith('/groceries') ? '/groceries' : '/'
+  return tabs.find((tab) => (tab.to === '/' ? path === '/' : isUnder(path, tab.to)))?.to
+}
+
+/**
+ * The frame around every screen: the tabs (a bar along the bottom on phones, a rail down the
+ * left side from 1024px), the toasts, and the column the screen itself is shown in.
+ */
+export function AppShell() {
+  const { pathname } = useLocation()
+  const main = useRef<HTMLElement>(null)
+  const currentTab = tabOf(pathname)
+
+  return (
+    // Sheets and toasts drop their movement when the device asks for less motion.
+    <MotionConfig reducedMotion="user">
+      <ToastProvider>
+        {/* Out of sight above the screen until the keyboard reaches it. */}
+        <button
+          type="button"
+          onClick={() => main.current?.focus()}
+          className="fixed top-3 left-3 z-30 -translate-y-20 rounded-full bg-surface px-5 py-3 font-bold text-primary focus-visible:translate-y-0 focus-visible:shadow-raised"
+        >
+          Skip to content
+        </button>
+
+        <nav
+          aria-label="Main"
+          className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] lg:inset-y-0 lg:right-auto lg:w-rail lg:border-t-0 lg:border-r lg:p-4"
+        >
+          <p className="mb-6 hidden items-center gap-3 px-2 text-xl font-extrabold lg:flex">
+            <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="size-10" />
+            Dinner Plan
+          </p>
+          <ul className="flex h-tab-bar lg:h-auto lg:flex-col lg:gap-1">
+            {tabs.map(({ to, label, icon: Icon }) => (
+              <li key={to} className="flex-1">
+                {/* The current tab is marked by a filled pill and heavier text, not by colour alone. */}
+                <Link
+                  to={to}
+                  aria-current={to === currentTab ? 'page' : undefined}
+                  className="group/tab pressable flex h-full flex-col items-center justify-center gap-0.5 text-xs font-bold text-ink-muted -outline-offset-2 aria-[current=page]:font-extrabold aria-[current=page]:text-ink lg:h-12 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-full lg:px-2 lg:text-base lg:outline-offset-2 lg:aria-[current=page]:bg-primary-soft"
+                >
+                  <span className="flex h-8 w-16 items-center justify-center rounded-full group-aria-[current=page]/tab:bg-primary group-aria-[current=page]/tab:text-on-primary lg:w-12">
+                    <Icon aria-hidden className="size-6" />
+                  </span>
+                  {label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        <div className="pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[calc(var(--spacing-tab-bar)+env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] lg:pb-0 lg:pl-rail">
+          <main
+            ref={main}
+            tabIndex={-1}
+            className="mx-auto max-w-content px-4 pt-4 pb-8 outline-none lg:pt-8 lg:pb-12"
+          >
+            {/* A new key for each address, so every new screen fades in. */}
+            <div key={pathname} className="animate-fade-in">
+              <Outlet />
+            </div>
+          </main>
+        </div>
+
+        <ScrollRestoration />
+      </ToastProvider>
+    </MotionConfig>
+  )
+}

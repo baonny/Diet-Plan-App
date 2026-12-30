@@ -1,1 +1,259 @@
 @import 'tailwindcss';
+
+/*
+ * Design tokens. Each colour is written once as light-dark(light, dark) and the device picks
+ * the side (see color-scheme below). Components use the utilities these names create
+ * (bg-page, text-ink, shadow-card, rounded-card, ease-pop ...) and never a raw colour.
+ * Pairs are named so the text colour for a background is its "on-" twin.
+ */
+@theme {
+  /* Tailwind's stock palette is switched off so only the colours below can be used. */
+  --color-*: initial;
+
+  /* Backgrounds: the cream page, cards on top of it, and a soft tint for quiet areas. */
+  --color-page: light-dark(#fffbeb, #1c1613);
+  --color-surface: light-dark(#ffffff, #29211c);
+  --color-tint: light-dark(#fbf0d9, #352b25);
+
+  /* Text */
+  --color-ink: light-dark(#1c1917, #faf1e2);
+  --color-ink-muted: light-dark(#57534e, #cdbfae);
+
+  /* Terracotta: the main action, links and anything else that can be tapped. */
+  --color-primary: light-dark(#9a3412, #f2a27a);
+  --color-on-primary: light-dark(#ffffff, #2b1408);
+  --color-primary-soft: light-dark(#ffedd5, #4b2b1c);
+  --color-on-primary-soft: light-dark(#7c2d12, #ffd9c4);
+
+  /* Green: done, ticked, good news. For fills and icons only; green words use on-accent-soft. */
+  --color-accent: light-dark(#059669, #34d399);
+  --color-on-accent: light-dark(#ffffff, #06281c);
+  --color-accent-soft: light-dark(#d1fae5, #14392c);
+  --color-on-accent-soft: light-dark(#065f46, #a9f2d2);
+
+  /* Red: removing things and errors. */
+  --color-danger: light-dark(#c81e1e, #f87171);
+  --color-on-danger: light-dark(#ffffff, #3b0a0a);
+
+  /* Amber: warnings. */
+  --color-warning-soft: light-dark(#fde9b8, #40300e);
+  --color-on-warning-soft: light-dark(#6b3a06, #fce39a);
+
+  /* Lines: `line` only decorates; `edge` outlines controls and `focus` rings the focused one. */
+  --color-line: light-dark(#eadfc8, #3e342d);
+  --color-edge: light-dark(#8a7868, #94836f);
+  --color-focus: light-dark(#9a3412, #fdba74);
+
+  /* The opposite of the page, for toasts that must stand out from it. */
+  --color-inverse: light-dark(#2b2420, #faf1e2);
+  --color-on-inverse: light-dark(#fff7e8, #1c1917);
+  --color-inverse-primary: light-dark(#fdba74, #9a3412);
+  --color-inverse-accent: light-dark(#34d399, #047857);
+  --color-inverse-danger: light-dark(#fca5a5, #b91c1c);
+
+  /* Dims the page behind a sheet. */
+  --color-scrim: light-dark(rgb(28 25 23 / 0.5), rgb(0 0 0 / 0.6));
+
+  /* Soft, warm, layered shadows. Dark cards also get a hairline, as shadows barely show there. */
+  --shadow-card:
+    0 0 0 1px light-dark(transparent, var(--color-line)),
+    0 1px 2px light-dark(rgb(124 45 18 / 0.08), rgb(0 0 0 / 0.4)),
+    0 4px 12px light-dark(rgb(124 45 18 / 0.07), rgb(0 0 0 / 0.3));
+  --shadow-raised:
+    0 0 0 1px light-dark(transparent, var(--color-line)),
+    0 2px 4px light-dark(rgb(124 45 18 / 0.08), rgb(0 0 0 / 0.4)),
+    0 10px 28px light-dark(rgb(124 45 18 / 0.12), rgb(0 0 0 / 0.45));
+  --shadow-overlay:
+    0 0 0 1px light-dark(transparent, var(--color-line)),
+    0 8px 16px light-dark(rgb(124 45 18 / 0.1), rgb(0 0 0 / 0.45)),
+    0 24px 56px light-dark(rgb(28 25 23 / 0.22), rgb(0 0 0 / 0.55));
+
+  --radius-control: 0.75rem;
+  --radius-card: 1.25rem;
+  --radius-sheet: 1.5rem;
+
+  --font-sans: 'Nunito Variable', ui-rounded, system-ui, sans-serif;
+
+  /* Layout: the bottom tab bar on phones, the side rail on desktop, the content column. */
+  --spacing-tab-bar: 4rem;
+  --spacing-rail: 14.5rem;
+  --container-content: 45rem;
+
+  /*
+   * Springs written as curves. "pop" is for taps and toggles and runs for about 570 ms;
+   * "settle" is for sheets and runs for about 660 ms. src/ui/motion.ts holds the same two
+   * springs for the motion package.
+   */
+  --ease-pop: linear(
+    0,
+    0.008 1.3%,
+    0.032 2.6%,
+    0.071 4%,
+    0.125 5.5%,
+    0.18 6.8%,
+    0.25 8.3%,
+    0.531 13.9%,
+    0.65 16.4%,
+    0.762 19%,
+    0.85 21.4%,
+    0.924 23.8%,
+    0.985 26.3%,
+    1.03 28.8%,
+    1.063 31.4%,
+    1.079 33.2%,
+    1.089 35.1%,
+    1.094 37.2%,
+    1.094 39.4%,
+    1.081 44.4%,
+    1.019 58.4%,
+    0.998 66.7%,
+    0.991 77.5%,
+    1
+  );
+  --ease-settle: linear(
+    0,
+    0.007 1.2%,
+    0.03 2.5%,
+    0.065 3.8%,
+    0.118 5.3%,
+    0.171 6.6%,
+    0.235 8%,
+    0.503 13.5%,
+    0.619 16%,
+    0.727 18.6%,
+    0.817 21.1%,
+    0.891 23.6%,
+    0.95 26.1%,
+    0.997 28.7%,
+    1.032 31.5%,
+    1.049 33.5%,
+    1.06 35.7%,
+    1.067 38%,
+    1.068 40.5%,
+    1.059 45.5%,
+    1.015 59.7%,
+    1.001 67.8%,
+    0.995 79.1%,
+    1
+  );
+
+  /* A new screen fades in. Opacity only: moving it would knock fixed bars out of place. */
+  --animate-fade-in: fade-in 200ms var(--ease-out) both;
+  /* A changed number rises into place. */
+  --animate-rise: rise 150ms var(--ease-out);
+  /* A ring that has just filled up swells once. */
+  --animate-swell: swell 570ms var(--ease-pop);
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(0.5rem);
+    }
+  }
+  @keyframes swell {
+    from {
+      transform: scale(0.88);
+    }
+  }
+}
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+    /* Keeps the page from jumping sideways when a sheet locks scrolling. */
+    scrollbar-gutter: stable;
+  }
+
+  body {
+    min-height: 100dvh;
+    background-color: var(--color-page);
+    color: var(--color-ink);
+    font-weight: 500;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* One focus ring for everything that can take the keyboard. */
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  /* The page behind an open sheet does not scroll. */
+  :root:has(dialog[open]) {
+    overflow: hidden;
+  }
+}
+
+/*
+ * Anything that can be tapped. Hovering or pressing lays a faint wash of the text colour
+ * over the whole control; a press also dips it, and it springs back on release.
+ * A control marked aria-disabled fades and does none of this.
+ */
+@utility pressable {
+  position: relative;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+
+  /* The wash: a layer over the control and everything in it, see-through until it is needed. */
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background-color: currentColor;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  &:not([aria-disabled='true']) {
+    @media (hover: hover) {
+      &:hover::after {
+        opacity: 0.08;
+      }
+    }
+    &:active::after {
+      opacity: 0.14;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      transition: scale 570ms var(--ease-pop);
+      &:active {
+        scale: 0.97;
+        transition: scale 80ms var(--ease-out);
+      }
+    }
+  }
+
+  &[aria-disabled='true'] {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+  /* Busy is not the same as switched off: a loading button keeps its full colour. */
+  &[aria-busy='true'] {
+    cursor: progress;
+    opacity: 1;
+  }
+}
+
+/* Moves and resizes with the "pop" spring. Stays still when the device asks for less motion. */
+@utility transition-pop {
+  @media (prefers-reduced-motion: no-preference) {
+    transition-property: transform, translate, scale, rotate;
+    transition-duration: 570ms;
+    transition-timing-function: var(--ease-pop);
+  }
+}
+
+/* The focus ring for a control whose real input is hidden inside it. */
+@utility ring-within {
+  &:has(:focus-visible) {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+}

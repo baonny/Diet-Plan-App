@@ -4,10 +4,22 @@ interface Stamped {
   updatedAt: number
 }
 
+/**
+ * A row as text that depends only on what the row holds, not on the order its fields were
+ * written in. Two rows are the same row exactly when this text is the same.
+ */
+function canonical(row: unknown): string {
+  return JSON.stringify(row, (_key, value: unknown) =>
+    typeof value === 'object' && value !== null && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).toSorted(([a], [b]) => (a < b ? -1 : 1)))
+      : value,
+  )
+}
+
 /** The copy that wins: the newer one. Equal stamps are settled the same way on every device. */
 function newer<T extends Stamped>(a: T, b: T): T {
   if (a.updatedAt !== b.updatedAt) return a.updatedAt > b.updatedAt ? a : b
-  return JSON.stringify(a) >= JSON.stringify(b) ? a : b
+  return canonical(a) >= canonical(b) ? a : b
 }
 
 function mergeTable<T extends Stamped>(a: Record<Id, T>, b: Record<Id, T>): Record<Id, T> {
@@ -47,7 +59,7 @@ export function sameRows(a: Doc, b: Doc): boolean {
       ids.every((id) => {
         const rowA = rowsA[id]
         const rowB = rowsB[id]
-        return rowB !== undefined && JSON.stringify(rowA) === JSON.stringify(rowB)
+        return rowB !== undefined && (rowA === rowB || canonical(rowA) === canonical(rowB))
       })
     )
   })

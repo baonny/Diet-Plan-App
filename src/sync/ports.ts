@@ -41,6 +41,8 @@ export type RemoteFailure =
   | 'auth'
   /** The repository does not exist or the key cannot see it. */
   | 'not-found'
+  /** The repository is public, so anyone could read what is synced into it. */
+  | 'not-private'
   | 'rate-limit'
   | 'server'
 
@@ -77,5 +79,13 @@ export type SyncStatus =
   | { state: 'offline' }
   | {
       state: 'needs-attention'
-      reason: 'auth' | 'not-found' | 'not-ours' | 'newer' | 'invalid' | 'rate-limit' | 'server'
+      reason:
+        | 'auth'
+        | 'not-found'
+        | 'not-private'
+        | 'not-ours'
+        | 'newer'
+        | 'invalid'
+        | 'rate-limit'
+        | 'server'
     }

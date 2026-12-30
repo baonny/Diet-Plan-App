@@ -68,6 +68,24 @@ describe('mergeDocs', () => {
   })
 })
 
+describe('rows whose fields were written in a different order', () => {
+  const stew = recipe('a', 'Stew', 5)
+  const { id, ...rest } = stew
+  // The same recipe as it comes back from the synced file: same content, other field order.
+  const reordered = docWith({ ...rest, id })
+
+  test('count as the same rows', () => {
+    expect(sameRows(docWith(stew), reordered)).toBe(true)
+  })
+
+  test('do not change which copy wins a tie', () => {
+    const soup = docWith(recipe('a', 'Soup', 5))
+    expect(mergeDocs(reordered, soup).recipes.a?.name).toBe(
+      mergeDocs(docWith(stew), soup).recipes.a?.name,
+    )
+  })
+})
+
 describe('sameRows', () => {
   test('spots a changed row and a missing row', () => {
     const base = docWith(recipe('a', 'Stew', 5))
