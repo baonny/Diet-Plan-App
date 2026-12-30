@@ -4,6 +4,7 @@ import {
   addMonth,
   ago,
   daysBetween,
+  formatDay,
   formatRange,
   localDate,
   planDays,
@@ -70,6 +71,11 @@ describe('date maths', () => {
 })
 
 describe('labels', () => {
+  test('formatDay names the weekday, day and month', () => {
+    expect(formatDay('2027-01-04')).toBe('Mon 4 Jan')
+    expect(formatDay('2026-12-31')).toBe('Thu 31 Dec')
+  })
+
   test('formatRange shortens a range inside one month', () => {
     expect(formatRange('2027-01-04', '2027-01-10')).toBe('4–10 Jan')
   })

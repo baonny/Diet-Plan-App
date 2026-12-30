@@ -37,6 +37,11 @@ export interface PlanProgress {
   toCook: number
 }
 
+/** A group in words: "Chicken", or "Chicken or Tofu or Fish" for an either-or group. */
+export function groupLabel(doc: Doc, group: Group): string {
+  return group.proteinIds.map((id) => doc.proteins[id]?.name ?? 'Unknown').join(' or ')
+}
+
 /** How many dishes the plan holds: one for each of its days. */
 export function planLength(plan: Plan): number {
   return planDays(plan.kind, plan.startDate)

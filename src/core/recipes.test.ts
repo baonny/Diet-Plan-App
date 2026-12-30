@@ -2,6 +2,7 @@ import { assert, describe, expect, test } from 'vitest'
 import { emptyDoc, parseDoc } from './doc'
 import { addProtein, removeProtein } from './proteins'
 import {
+  draftOf,
   parseIngredientLines,
   recipesByProtein,
   removeRecipe,
@@ -356,5 +357,41 @@ describe('parseIngredientLines', () => {
       { name: 'flour', amount: '' },
     ])
     expect(parseIngredientLines('')).toEqual([])
+  })
+})
+
+describe('draftOf', () => {
+  test('starts a new recipe with every field empty', () => {
+    expect(draftOf()).toEqual({
+      name: '',
+      mainProteinId: '',
+      otherProteinIds: [],
+      ingredients: [],
+      steps: [],
+      link: '',
+      photoId: null,
+    })
+  })
+
+  test('a saved recipe comes back unchanged after editing nothing', () => {
+    const input = {
+      name: 'Beef stew',
+      mainProteinId: 'beef',
+      otherProteinIds: ['tofu'],
+      ingredients: [
+        { name: 'Beef', amount: '500 g' },
+        { name: 'Salt', amount: null },
+      ],
+      steps: ['Brown the beef.', 'Simmer.'],
+      link: 'https://example.com/stew',
+      photoId: 'photo-1',
+    }
+    const saved = saveRecipe('stew', input)(emptyDoc(), {
+      stamp: 5,
+      today: '2027-01-05',
+      newId: () => 'unused',
+    })
+    const check = validateRecipe(saved, draftOf(saved.recipes.stew))
+    expect(check).toEqual({ ok: true, input })
   })
 })

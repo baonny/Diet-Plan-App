@@ -7,6 +7,7 @@ import {
   currentPlan,
   daysLeft,
   defaultStartDate,
+  groupLabel,
   hasEnded,
   homePlan,
   leftoversNote,
@@ -805,5 +806,22 @@ describe('removedPlans', () => {
       ],
     })
     expect(ids(removedPlans(doc))).toEqual(['b', 'a'])
+  })
+})
+
+describe('groupLabel', () => {
+  test('names one protein, or joins an either-or group with "or"', () => {
+    const doc = docWith({})
+    expect(groupLabel(doc, group('g', 1, 'chicken'))).toBe('Chicken')
+    expect(groupLabel(doc, group('g', 5, 'chicken', 'tofu', 'fish'))).toBe(
+      'Chicken or Tofu or Fish',
+    )
+  })
+
+  test('still names a removed protein', () => {
+    const doc = docWith({
+      proteins: [{ id: 'beef', updatedAt: 9, deleted: true, name: 'Beef' }],
+    })
+    expect(groupLabel(doc, group('g', 1, 'beef'))).toBe('Beef')
   })
 })

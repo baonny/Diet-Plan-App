@@ -7,6 +7,7 @@ import {
   groupDishes,
   isToCook,
   lastCooked,
+  lastCookedHint,
   leftoverSources,
   markCooked,
   pickCount,
@@ -690,5 +691,18 @@ describe('groupChoices', () => {
       { id: 'soup', picked: 0, canAdd: true },
       { id: 'roast', picked: 1, canAdd: false },
     ])
+  })
+})
+
+describe('lastCookedHint', () => {
+  test('says when the recipe was last cooked, in everyday words', () => {
+    const doc = weekWith(
+      dish('d1', 'roast', { outcome: cookedOn('2027-01-06') }),
+      dish('d2', 'curry', { outcome: cookedOn('2026-12-16') }),
+    )
+    expect(lastCookedHint(doc, 'roast', '2027-01-06')).toBe('Cooked today')
+    expect(lastCookedHint(doc, 'roast', '2027-01-07')).toBe('Last cooked yesterday')
+    expect(lastCookedHint(doc, 'curry', '2027-01-06')).toBe('Last cooked 3 weeks ago')
+    expect(lastCookedHint(doc, 'soup', '2027-01-06')).toBe('Not cooked yet')
   })
 })

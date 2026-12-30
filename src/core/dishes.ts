@@ -1,3 +1,4 @@
+import { ago } from './dates'
 import { live, planDishes, putRow } from './doc'
 import type { Command, Ctx, Dish, Doc, Group, Id, IsoDate, Outcome, Recipe } from './types'
 
@@ -185,6 +186,13 @@ function lastCookedDays(doc: Doc): Map<Id, IsoDate> {
 /** The day the recipe was last cooked, or null when it never was. */
 export function lastCooked(doc: Doc, recipeId: Id): IsoDate | null {
   return lastCookedDays(doc).get(recipeId) ?? null
+}
+
+/** The line shown under a recipe: "Not cooked yet", "Cooked today" or "Last cooked 3 weeks ago". */
+export function lastCookedHint(doc: Doc, recipeId: Id, today: IsoDate): string {
+  const day = lastCooked(doc, recipeId)
+  if (day === null) return 'Not cooked yet'
+  return day >= today ? 'Cooked today' : `Last cooked ${ago(day, today)}`
 }
 
 /**

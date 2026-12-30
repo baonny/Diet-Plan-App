@@ -51,6 +51,18 @@ const dayMonth = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'UTC',
 })
 
+const weekdayDayMonth = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'UTC',
+})
+
+/** One day in words: "Mon 4 Jan". */
+export function formatDay(date: IsoDate): string {
+  return weekdayDayMonth.format(new Date(toUtc(date))).replace(',', '')
+}
+
 /** "4–10 Jan", or "28 Jan – 3 Feb" when the plan crosses a month. */
 export function formatRange(start: IsoDate, end: IsoDate): string {
   const from = new Date(toUtc(start))

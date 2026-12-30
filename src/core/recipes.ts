@@ -22,6 +22,22 @@ export interface RecipeDraft {
   photoId: Id | null
 }
 
+/** What the form starts with: an empty recipe, or the saved one when it is being changed. */
+export function draftOf(recipe?: Recipe): RecipeDraft {
+  return {
+    name: recipe?.name ?? '',
+    mainProteinId: recipe?.mainProteinId ?? '',
+    otherProteinIds: recipe?.otherProteinIds ?? [],
+    ingredients: (recipe?.ingredients ?? []).map(({ name, amount }) => ({
+      name,
+      amount: amount ?? '',
+    })),
+    steps: recipe?.steps ?? [],
+    link: recipe?.link ?? '',
+    photoId: recipe?.photoId ?? null,
+  }
+}
+
 /** One message per field that still needs fixing, saying how to fix it. */
 export interface RecipeErrors {
   name?: string
