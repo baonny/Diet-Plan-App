@@ -1,6 +1,11 @@
 import * as v from 'valibot'
 
 export const APP_ID = 'dinner-plan'
+/**
+ * Raise this with every change to the shapes below, and add a step that upgrades older files.
+ * The shapes take no field they do not know, so an older version refuses a newer file instead
+ * of saving its rows back without the new fields.
+ */
 export const SCHEMA_VERSION = 1
 
 export type Id = string
@@ -22,13 +27,13 @@ const row = {
   deleted: v.boolean(),
 }
 
-export const ProteinSchema = v.object({ ...row, name: text })
+export const ProteinSchema = v.strictObject({ ...row, name: text })
 export type Protein = v.InferOutput<typeof ProteinSchema>
 
-export const IngredientSchema = v.object({ name: text, amount: v.nullable(text) })
+export const IngredientSchema = v.strictObject({ name: text, amount: v.nullable(text) })
 export type Ingredient = v.InferOutput<typeof IngredientSchema>
 
-export const RecipeSchema = v.object({
+export const RecipeSchema = v.strictObject({
   ...row,
   name: text,
   mainProteinId: id,
@@ -41,7 +46,7 @@ export const RecipeSchema = v.object({
 })
 export type Recipe = v.InferOutput<typeof RecipeSchema>
 
-export const GroupSchema = v.object({
+export const GroupSchema = v.strictObject({
   id,
   /** One protein, or several for an either-or group. */
   proteinIds: v.pipe(v.array(id), v.minLength(1)),
@@ -52,7 +57,7 @@ export type Group = v.InferOutput<typeof GroupSchema>
 export const PlanKindSchema = v.picklist(['week', 'month'])
 export type PlanKind = v.InferOutput<typeof PlanKindSchema>
 
-export const PlanSchema = v.object({
+export const PlanSchema = v.strictObject({
   ...row,
   kind: PlanKindSchema,
   startDate: isoDate,
@@ -61,17 +66,17 @@ export const PlanSchema = v.object({
 export type Plan = v.InferOutput<typeof PlanSchema>
 
 export const OutcomeSchema = v.variant('kind', [
-  v.object({ kind: v.literal('cooked'), on: isoDate }),
+  v.strictObject({ kind: v.literal('cooked'), on: isoDate }),
   /** The dish was dropped because leftovers of `fromRecipeId` were eaten instead. */
-  v.object({ kind: v.literal('leftovers'), on: isoDate, fromRecipeId: id }),
+  v.strictObject({ kind: v.literal('leftovers'), on: isoDate, fromRecipeId: id }),
 ])
 export type Outcome = v.InferOutput<typeof OutcomeSchema>
 
-export const DishSchema = v.object({
+export const DishSchema = v.strictObject({
   ...row,
   planId: id,
   recipeId: id,
-  /** The protein group this dish fills, or null for a dish carried over from an earlier plan. */
+  /** The protein group this dish fills, or null for a carried-over dish that fits no group. */
   groupId: v.nullable(id),
   /** null while the dish is still to cook. */
   outcome: v.nullable(OutcomeSchema),
@@ -79,11 +84,11 @@ export const DishSchema = v.object({
 export type Dish = v.InferOutput<typeof DishSchema>
 
 /** A ticked line of a plan's grocery list. The line is ticked while the row is not deleted. */
-export const GroceryTickSchema = v.object({ ...row, planId: id, key: text })
+export const GroceryTickSchema = v.strictObject({ ...row, planId: id, key: text })
 export type GroceryTick = v.InferOutput<typeof GroceryTickSchema>
 
 /** Everything the app knows, as tables of rows keyed by id. */
-export const DocSchema = v.object({
+export const DocSchema = v.strictObject({
   app: v.literal(APP_ID),
   schemaVersion: v.literal(SCHEMA_VERSION),
   proteins: v.record(id, ProteinSchema),

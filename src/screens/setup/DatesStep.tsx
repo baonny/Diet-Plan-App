@@ -1,7 +1,7 @@
 import { useState, type Ref } from 'react'
 import { useDoc } from '../../app/store'
 import { formatDay, planDays, planEnd } from '../../core/dates'
-import { currentPlan, planLabel } from '../../core/plans'
+import { planLabel, planLastDay, plansNewestFirst } from '../../core/plans'
 import type { IsoDate, PlanKind } from '../../core/types'
 import { Banner } from '../../ui/Banner'
 import { Button } from '../../ui/Button'
@@ -10,7 +10,7 @@ import { Field, fieldInput } from '../../ui/Field'
 import { Section } from '../../ui/Section'
 import { SegmentedControl } from '../../ui/SegmentedControl'
 import { BottomBar } from '../../ui/BottomBar'
-import { canStartOn, FIRST_START, LAST_START } from './startDate'
+import { canStartOn, FIRST_START, LAST_START, startDateError } from './startDate'
 import { count } from './words'
 
 const LENGTHS: { value: PlanKind; label: string }[] = [
@@ -41,7 +41,10 @@ export function DatesStep({
   // A year that cannot be right is pointed out once the field is left, not while it is typed.
   const [typingDate, setTypingDate] = useState(false)
   const ready = canStartOn(startDate)
-  const overlapping = ready ? currentPlan(doc, startDate) : null
+  const lastDay = ready ? planEnd(kind, startDate) : ''
+  const overlapping = plansNewestFirst(doc).find(
+    (plan) => ready && plan.startDate <= lastDay && planLastDay(plan) >= startDate,
+  )
 
   return (
     <>
@@ -54,14 +57,7 @@ export function DatesStep({
         </Section>
 
         <Section title="When does it start?">
-          <Field
-            label="Start date"
-            error={
-              startDate !== '' && !ready && !typingDate
-                ? 'Check the year. It needs all four digits.'
-                : undefined
-            }
-          >
+          <Field label="Start date" error={typingDate ? undefined : startDateError(startDate)}>
             {(control) => (
               <input
                 {...control}
@@ -79,7 +75,7 @@ export function DatesStep({
           <p role="status" className="font-bold">
             {ready && summary(kind, startDate)}
           </p>
-          {overlapping !== null && (
+          {overlapping !== undefined && (
             <Banner>
               Your plan {planLabel(overlapping)} covers some of these days too. That&apos;s fine:
               both stay.

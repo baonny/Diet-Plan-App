@@ -1,5 +1,5 @@
-import { live, parseDoc } from '../core/doc'
-import { sameRows } from '../core/merge'
+import { parseDoc } from '../core/doc'
+import { latestStamp, sameRows } from '../core/merge'
 import type { Doc, Id } from '../core/types'
 import {
   RemoteError,
@@ -15,8 +15,13 @@ import {
  * this one is put away. The short wait lets one action's changes go together.
  */
 const REQUEST_DELAY_MS = 1_000
-/** GitHub asks for only a few saves a minute, so cycles start at least this far apart. */
+/** GitHub asks for only a few saves a minute, so a booked cycle keeps its distance from the last. */
 const MIN_GAP_MS = 20_000
+/**
+ * The last moment a clock can show. A stamp is a clock time, so a later one comes from a
+ * damaged file, and from 2^53 up no stamp could ever be newer than it.
+ */
+const LAST_STAMP = 8.64e15
 /** A cycle starts over when another device saved first. This is how many rounds it gets. */
 const MAX_ROUNDS = 4
 /**
@@ -45,6 +50,8 @@ export interface Sync {
   disconnect(): Promise<void>
   /** Asks for a sync soon. Calls close together lead to one sync. Does nothing while sync is off. */
   request(): void
+  /** Runs the sync that `request` booked, if any, at once: the app is about to be put away. */
+  flush(): void
   /** Syncs now and resolves when that sync has ended. The status says how it went. */
   syncNow(): Promise<void>
 }
@@ -55,11 +62,16 @@ export interface SyncDeps {
   checkAccess: (settings: SyncSettings) => Promise<void>
   /** The clock, in milliseconds. */
   now: () => number
+  /**
+   * Runs `job` while no other tab of the app runs one. Each tab keeps its own copy of what
+   * sync remembers, so without this two tabs would write theirs over each other's.
+   */
+  exclusive: (job: () => Promise<void>) => Promise<void>
 }
 
-/** The photos of the recipes that have not been removed. */
+/** The photos of every recipe. Removed recipes count: plans and their own page still show them. */
 function photoIds(doc: Doc): Id[] {
-  const ids = live(doc.recipes)
+  const ids = Object.values(doc.recipes)
     .map((recipe) => recipe.photoId)
     .filter((id) => id !== null)
   return [...new Set(ids)]
@@ -93,7 +105,7 @@ function failureStatus(error: unknown): SyncStatus {
     : { state: 'needs-attention', reason: failure }
 }
 
-export function createSync({ device, openRemote, checkAccess, now }: SyncDeps): Sync {
+export function createSync({ device, openRemote, checkAccess, now, exclusive }: SyncDeps): Sync {
   let memory = NOTHING_REMEMBERED
   let status: SyncStatus = { state: 'off' }
   const listeners = new Set<() => void>()
@@ -104,7 +116,7 @@ export function createSync({ device, openRemote, checkAccess, now }: SyncDeps): 
   let waiting: Promise<void> | null = null
   /** The sync booked for later, by request() or as a retry. */
   let timer: ReturnType<typeof setTimeout> | undefined
-  let lastStartedAt = -Infinity
+  let lastSavedAt = -Infinity
   /** How many cycles in a row ended in a hiccup. */
   let hiccups = 0
 
@@ -128,7 +140,7 @@ export function createSync({ device, openRemote, checkAccess, now }: SyncDeps): 
    * a turn, so a cycle never overlaps another cycle, a connect or a disconnect.
    */
   function inTurn(job: () => Promise<void>): Promise<void> {
-    const done = turn.then(job)
+    const done = turn.then(() => exclusive(job))
     // A job that fails must not hold up the next one.
     turn = done.catch(() => {})
     return done
@@ -140,6 +152,7 @@ export function createSync({ device, openRemote, checkAccess, now }: SyncDeps): 
       const photo = await device.getPhoto(id)
       if (!photo) continue
       await remote.writePhoto(id, photo)
+      lastSavedAt = now()
       await rememberPhoto(id)
     }
   }
@@ -165,6 +178,9 @@ export function createSync({ device, openRemote, checkAccess, now }: SyncDeps): 
     // of the app. It is never written over.
     if (parsed && !parsed.ok) return { state: 'needs-attention', reason: parsed.reason }
     const theirs = parsed?.doc
+    if (theirs && latestStamp(theirs) > LAST_STAMP) {
+      return { state: 'needs-attention', reason: 'invalid' }
+    }
 
     // Data goes up in the same checked form it comes down in. That keeps the comparison below
     // fair, and data this app could not read back is never uploaded.
@@ -172,6 +188,10 @@ export function createSync({ device, openRemote, checkAccess, now }: SyncDeps): 
     if (!local.ok) return { state: 'needs-attention', reason: local.reason }
     const merged = local.doc
 
+    // The repository was emptied or made again, so the photos sent to it earlier are gone too.
+    if (!file && memory.uploadedPhotoIds.length > 0) {
+      await remember({ ...memory, uploadedPhotoIds: [] })
+    }
     const wanted = photoIds(merged)
     const onDevice = new Set(await device.listPhotoIds())
     const toUpload = wanted.filter(
@@ -184,6 +204,7 @@ export function createSync({ device, openRemote, checkAccess, now }: SyncDeps): 
     if (!theirs || !sameRows(merged, theirs)) {
       const written = await remote.writeData(merged, file?.sha ?? null)
       if (written === 'conflict') return 'conflict'
+      lastSavedAt = now()
     }
     await uploadPhotos(remote, toUpload)
     await downloadPhotos(remote, toDownload)
@@ -194,8 +215,15 @@ export function createSync({ device, openRemote, checkAccess, now }: SyncDeps): 
   }
 
   /** Runs the rounds of one cycle and says how it ended. Never throws. */
-  async function outcome(settings: SyncSettings): Promise<SyncStatus> {
+  async function outcome(): Promise<SyncStatus> {
     try {
+      // Another tab may have disconnected, or connected with another key, since the last cycle.
+      memory = await device.loadSyncMemory()
+      const { settings } = memory
+      if (!settings) return { state: 'off' }
+      setStatus({ state: 'syncing' })
+      // The repository may have been made public since it was connected.
+      await checkAccess(settings)
       const remote = openRemote(settings)
       for (let round = 1; round <= MAX_ROUNDS; round += 1) {
         const result = await syncRound(remote)
@@ -222,23 +250,21 @@ export function createSync({ device, openRemote, checkAccess, now }: SyncDeps): 
     }, wait)
   }
 
+  /** How long a requested cycle waits: a moment for more changes, and clear of the last save. */
+  function requestWait(): number {
+    return Math.max(REQUEST_DELAY_MS, lastSavedAt + MIN_GAP_MS - now())
+  }
+
   async function cycle(): Promise<void> {
-    const { settings } = memory
-    if (!settings) return
     // This cycle takes every change made up to now with it, so the booked sync can go.
     unbook()
-    lastStartedAt = now()
-    setStatus({ state: 'syncing' })
-    const result = await outcome(settings)
+    const result = await outcome()
     setStatus(result)
 
-    if (!isHiccup(result)) {
-      hiccups = 0
-      return
-    }
-    // A request made during this cycle has already booked the next one, and sooner.
-    if (timer === undefined) book(RETRY_WAITS_MS[hiccups] ?? LONGEST_RETRY_WAIT_MS)
-    hiccups += 1
+    // A request made during this cycle booked the next one before this one had saved.
+    if (timer !== undefined) book(requestWait())
+    else if (isHiccup(result)) book(RETRY_WAITS_MS[hiccups] ?? LONGEST_RETRY_WAIT_MS)
+    hiccups = isHiccup(result) ? hiccups + 1 : 0
   }
 
   /**
@@ -265,23 +291,19 @@ export function createSync({ device, openRemote, checkAccess, now }: SyncDeps): 
 
     getSettings: () => memory.settings,
 
-    async start() {
-      await inTurn(async () => {
-        memory = await device.loadSyncMemory()
-      })
-      await runCycle()
-    },
+    start: runCycle,
 
     async connect({ owner, repo, token }) {
       const settings = { owner: owner.trim(), repo: repo.trim(), token: token.trim() }
       await checkAccess(settings)
-      await inTurn(() =>
-        remember(
-          sameRepository(memory.settings, settings)
-            ? { ...memory, settings }
+      await inTurn(async () => {
+        const saved = await device.loadSyncMemory()
+        await remember(
+          sameRepository(saved.settings, settings)
+            ? { ...saved, settings }
             : { ...NOTHING_REMEMBERED, settings },
-        ),
-      )
+        )
+      })
       await runCycle()
     },
 
@@ -295,7 +317,11 @@ export function createSync({ device, openRemote, checkAccess, now }: SyncDeps): 
 
     request() {
       if (!memory.settings) return
-      book(Math.max(REQUEST_DELAY_MS, lastStartedAt + MIN_GAP_MS - now()))
+      book(requestWait())
+    },
+
+    flush() {
+      if (timer !== undefined) void runCycle()
     },
 
     syncNow: runCycle,

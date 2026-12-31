@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useIsPresent } from 'motion/react'
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { cx } from './cx'
 import { springs, transitions } from './motion'
+import { repeatsError } from './toastList'
 import { ToastContext, type ToastOptions } from './useToast'
 
 interface ToastItem extends ToastOptions {
@@ -35,7 +36,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const toast = useCallback((options: ToastOptions) => {
     const id = nextId.current++
-    setToasts((current) => [...current, { ...options, id }])
+    setToasts((current) =>
+      repeatsError(current, options) ? current : [...current, { ...options, id }],
+    )
   }, [])
 
   function dismiss(id: number) {

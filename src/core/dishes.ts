@@ -14,7 +14,7 @@ export function groupDishes(doc: Doc, planId: Id, groupId: Id): Dish[] {
   return planDishes(doc, planId).filter((dish) => dish.groupId === groupId)
 }
 
-/** The dishes a plan took over from an earlier plan. They belong to no protein group. */
+/** The dishes a plan took over from an earlier plan that fit none of its protein groups. */
 export function carriedDishes(doc: Doc, planId: Id): Dish[] {
   return planDishes(doc, planId).filter((dish) => dish.groupId === null)
 }

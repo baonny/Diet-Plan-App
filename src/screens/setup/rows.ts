@@ -42,3 +42,15 @@ export function startingRows(doc: Doc, suggested: Group[], newId: () => Id): Gro
       .map((group) => ({ ...group, count: daysFor(group.proteinIds) })),
   ]
 }
+
+/**
+ * The rows a new plan is saved with: those that have days, and those without days that the
+ * suggestion had too. A carried-over dish took such a row's last day and goes back into it.
+ * A protein the plan before never used gets no group just because it has a row here.
+ */
+export function rowsToSave(rows: Group[], suggested: Group[]): Group[] {
+  return rows.filter(
+    (row) =>
+      row.count > 0 || suggested.some((group) => sameProteins(group.proteinIds, row.proteinIds)),
+  )
+}

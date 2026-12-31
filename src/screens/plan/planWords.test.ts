@@ -94,17 +94,24 @@ describe('planSubtitle', () => {
 
 describe('progressParts', () => {
   test('counts leftovers as done', () => {
-    expect(progressParts({ days: 7, picked: 7, cooked: 2, leftovers: 1, toCook: 4 })).toEqual([
+    expect(progressParts({ days: 7, picked: 7, cooked: 2, leftovers: 1, toCook: 4 }, 0)).toEqual([
       '3 of 7 done',
       '4 to cook',
     ])
   })
 
   test('adds what is still to choose', () => {
-    expect(progressParts({ days: 7, picked: 5, cooked: 2, leftovers: 0, toCook: 3 })).toEqual([
+    expect(progressParts({ days: 7, picked: 5, cooked: 2, leftovers: 0, toCook: 3 }, 2)).toEqual([
       '2 of 7 done',
       '3 to cook',
       '2 still to choose',
+    ])
+  })
+
+  test('does not ask to choose for the dishes that moved on into the next plan', () => {
+    expect(progressParts({ days: 7, picked: 5, cooked: 5, leftovers: 0, toCook: 0 }, 0)).toEqual([
+      '5 of 7 done',
+      '0 to cook',
     ])
   })
 })
@@ -165,6 +172,11 @@ describe('planCallouts', () => {
     expect(
       planCallouts(docWith([running], dishes('a', 6, 0, 'g')), running, TODAY)[0]?.message,
     ).toBe('1 dish still to choose.')
+  })
+
+  test('stops asking to choose once the plan has ended', () => {
+    const doc = docWith([running, plan('b', '2027-01-11')], dishes('a', 5, 5, 'g'))
+    expect(planCallouts(doc, running, '2027-01-11')).toEqual([])
   })
 
   test('warns about a group that holds more dishes than it has days', () => {
@@ -244,10 +256,10 @@ describe('planCallouts', () => {
       groups: [group('g', 1, 'beef'), group('h', 6, 'pork')],
     })
     const doc = docWith([tight], dishes('a', 2, 0, 'g'))
-    expect(planCallouts(doc, tight, '2027-01-11').map(({ tone }) => tone)).toEqual([
-      'info',
-      'warning',
-      'info',
+    expect(planCallouts(doc, tight, TODAY).map(({ id }) => id)).toEqual(['choose', 'too-many-g'])
+    expect(planCallouts(doc, tight, '2027-01-11').map(({ id }) => id)).toEqual([
+      'too-many-g',
+      'ended',
     ])
   })
 })

@@ -4,6 +4,11 @@ import { ButtonLink } from '../../ui/ButtonLink'
 import { ChoiceChip } from '../../ui/ChoiceChip'
 import { Field } from '../../ui/Field'
 
+/** A protein's name on its chip. One that was removed is marked as such. */
+function chipLabel(protein: Protein): string {
+  return protein.deleted ? `${protein.name} (removed)` : protein.name
+}
+
 interface MainProteinFieldProps {
   /** The proteins to choose from. One that was removed is marked as such. */
   choices: Protein[]
@@ -40,7 +45,7 @@ export function MainProteinField({ choices, value, error, onChange, ref }: MainP
               checked={protein.id === value}
               onChange={() => onChange(protein.id)}
             >
-              {protein.deleted ? `${protein.name} (removed)` : protein.name}
+              {chipLabel(protein)}
             </ChoiceChip>
           ))}
           {choices.length === 0 && (
@@ -58,6 +63,7 @@ export function MainProteinField({ choices, value, error, onChange, ref }: MainP
 }
 
 interface AlsoContainsFieldProps {
+  /** The proteins to choose from. One that was removed is marked as such. */
   choices: Protein[]
   value: Id[]
   onChange: (proteinIds: Id[]) => void
@@ -71,16 +77,18 @@ export function AlsoContainsField({ choices, value, onChange }: AlsoContainsFiel
     <Field label="Also contains (optional)">
       {(control) => (
         <div {...control} role="group" aria-label="Also contains" className="flex flex-wrap gap-2">
-          {choices.map(({ id, name }) => (
+          {choices.map((protein) => (
             <ChoiceChip
-              key={id}
+              key={protein.id}
               type="checkbox"
-              checked={value.includes(id)}
+              checked={value.includes(protein.id)}
               onChange={(checked) =>
-                onChange(checked ? [...value, id] : value.filter((other) => other !== id))
+                onChange(
+                  checked ? [...value, protein.id] : value.filter((other) => other !== protein.id),
+                )
               }
             >
-              {name}
+              {chipLabel(protein)}
             </ChoiceChip>
           ))}
         </div>

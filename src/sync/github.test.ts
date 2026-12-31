@@ -157,6 +157,7 @@ function setUp() {
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 
 describe('the data file', () => {
@@ -367,6 +368,22 @@ describe('failures', () => {
     await expect(remote.writeData(emptyDoc(), null)).rejects.toMatchObject({ failure: 'server' })
   })
 
+  test('a call that GitHub never answers is given up after 30 seconds and counts as offline', async () => {
+    const limit = new AbortController()
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal)
+    // Like the real fetch: it only ends when its signal says to give up.
+    const neverAnswers: typeof fetch = (_input, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('Gave up.')))
+      })
+    const reading = createGitHubRemote(SETTINGS, neverAnswers).readData()
+
+    limit.abort()
+
+    await expect(reading).rejects.toMatchObject({ failure: 'offline' })
+    expect(timeout).toHaveBeenCalledWith(30_000)
+  })
+
   test('a key with characters that cannot be sent is a wrong key, not a lost connection', async () => {
     const github = fakeGitHub()
     const remote = createGitHubRemote({ ...SETTINGS, token: 'secret…key' }, github.fetchFn)
@@ -507,6 +524,7 @@ describe('with the sync engine', () => {
       openRemote: (settings) => createGitHubRemote(settings, github.fetchFn),
       checkAccess: (settings) => checkAccess(settings, github.fetchFn),
       now: Date.now,
+      exclusive: (job) => job(),
     })
 
     return { sync, photos, doc: () => doc }
@@ -532,17 +550,21 @@ describe('with the sync engine', () => {
     expect(
       github.calls.map((call) => `${call.method} ${call.path.slice(REPOSITORY.length) || '/'}`),
     ).toEqual([
-      // The phone connects. The repository is empty, so its data goes up, then its photo.
+      // The phone connects: the key is checked. Then its first sync, which like every sync
+      // starts by checking the repository. It is empty, so the data goes up, then the photo.
+      'GET /',
       'GET /',
       'GET /contents/data.json',
       'PUT /contents/data.json',
       'PUT /contents/photos/photo-1.jpg',
       // The Mac connects. It adds its own protein to the data, then fetches the photo.
       'GET /',
+      'GET /',
       'GET /contents/data.json',
       'PUT /contents/data.json',
       'GET /contents/photos/photo-1.jpg',
       // The phone takes in what the Mac added and has nothing new to send.
+      'GET /',
       'GET /contents/data.json',
     ])
   })

@@ -49,7 +49,8 @@ export function PickGroup({ plan, group, onAnnounce }: PickGroupProps) {
   const free = freeSlots(doc, plan.id, group)
   const picked = group.count - free
 
-  const hint = groupHint(free, fitting, group.count)
+  const canTakeOff = choices.some((choice) => choice.picked > choice.done)
+  const hint = groupHint(free, fitting, group.count, canTakeOff)
   const surpriseOff = surpriseOffWords(free, fitting)
 
   function pick({ recipe }: Choice) {

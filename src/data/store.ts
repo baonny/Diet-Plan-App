@@ -18,6 +18,11 @@ export interface Store {
   /** Calls `listener` after every change to the data. Returns a function that stops it. */
   subscribe(listener: () => void): () => void
   /**
+   * Like `subscribe`, but only for changes made here with `dispatch`: not for the rows that
+   * sync or another tab brought in.
+   */
+  subscribeOwnChanges(listener: () => void): () => void
+  /**
    * Makes a change and returns the way to take it back. Listeners are told before this returns;
    * saving follows in the background.
    */
@@ -39,6 +44,11 @@ export interface StoreOptions {
   newId?: () => Id
   /** Called when a change could not be saved on this device. It stays in memory meanwhile. */
   onSaveError?: (error: unknown) => void
+  /**
+   * Called when a later version of the app, open in another tab or window, has taken over
+   * the saved data. From then on this store can no longer save.
+   */
+  onNewerVersion?: () => void
 }
 
 function logSaveError(error: unknown): void {
@@ -58,8 +68,9 @@ export async function openStore({
   now = Date.now,
   newId = () => crypto.randomUUID(),
   onSaveError = logSaveError,
+  onNewerVersion,
 }: StoreOptions = {}): Promise<Store> {
-  const db = await openDb(dbName)
+  const db = await openDb(dbName, onNewerVersion)
   let doc = (await db.readDoc()) ?? emptyDoc()
   // True while `doc` holds changes that are not on disk yet.
   let unsaved = false
@@ -68,6 +79,7 @@ export async function openStore({
 
   const otherTabs = new BroadcastChannel(dbName)
   const listeners = new Set<() => void>()
+  const ownChangeListeners = new Set<() => void>()
   const photoListeners = new Set<(id: Id) => void>()
 
   const getDoc = () => doc
@@ -119,6 +131,7 @@ export async function openStore({
     doc = next
     unsaved = true
     notify()
+    for (const listener of ownChangeListeners) listener()
     // Nobody waits for this save, so a failure is reported. The change stays in memory and
     // goes to disk with the next save.
     save().catch(onSaveError)
@@ -147,6 +160,7 @@ export async function openStore({
   return {
     getDoc,
     subscribe: (listener) => subscribeTo(listeners, listener),
+    subscribeOwnChanges: (listener) => subscribeTo(ownChangeListeners, listener),
     dispatch,
     device: {
       getDoc,

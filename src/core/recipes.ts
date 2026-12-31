@@ -144,18 +144,26 @@ export function recipesByProtein(doc: Doc): ProteinRecipes[] {
   return [...activeProteins(doc).map(withRecipes), ...removed]
 }
 
-// What a list puts in front of a line: "- ", "* ", "• ", "1. " or "1) ".
-const LIST_MARKER = /^(?:[-*•]|\d+[.)])\s+/u
+// What a list puts in front of a line: a dash, "* ", "• ", a tick box, "1. " or "1) ".
+const LIST_MARKER = /^(?:[-–—*•▢☐□]|\d+[.)])\s+/u
 
 // The only units an amount may end with. Any other word stays part of the name.
-const UNITS = 'g|kg|ml|l|tsp|tbsp|cups?|oz|lbs?|cloves?|cans?|pieces?|slices?|pinch|bunch'
+const UNITS = [
+  'g|grams?|kg|kilograms?|oz|ounces?|lbs?|pounds?',
+  'ml|millilit(?:er|re)s?|l|lit(?:er|re)s?|tsp|teaspoons?|tbsp|tablespoons?|cups?',
+  'cloves?|cans?|tins?|pieces?|slices?|pinch(?:es)?|bunch(?:es)?',
+].join('|')
 // 1/2, or a one-character fraction: ¼ ½ ¾ and the rarer ones such as ⅓ and ⅛.
 const FRACTION = String.raw`(?:\d+/\d+|[¼-¾⅐-⅞])`
 // 2, 1.5, a fraction, or a whole number with a fraction: 1 1/2, 1½.
 const NUMBER = String.raw`(?:${FRACTION}|\d+(?:[.,]\d+)?(?:\s*${FRACTION})?)`
 // One number, or a range such as 2-3.
 const QUANTITY = String.raw`${NUMBER}(?:\s*[-–]\s*${NUMBER})?`
-const AMOUNT_THEN_NAME = new RegExp(String.raw`^(${QUANTITY}(?:\s*(?:${UNITS}))?)\s+(\S.*)$`, 'iu')
+// A unit may be shortened with a full stop: "1 lb. butter".
+const AMOUNT_THEN_NAME = new RegExp(
+  String.raw`^(${QUANTITY}(?:\s*(?:${UNITS})\.?)?)\s+(\S.*)$`,
+  'iu',
+)
 
 function toIngredient(line: string): IngredientDraft {
   const [, amount, name] = AMOUNT_THEN_NAME.exec(line) ?? []
@@ -165,11 +173,12 @@ function toIngredient(line: string): IngredientDraft {
 /**
  * Turns a pasted list into ingredient rows, one per line. A line that starts with a quantity
  * is split into amount and name; any other line is kept whole as the name, with no guessing.
+ * A line with no letter or number in it is left out.
  */
 export function parseIngredientLines(text: string): IngredientDraft[] {
   return text
     .split('\n')
     .map((line) => line.trim().replace(LIST_MARKER, ''))
-    .filter((line) => line !== '')
+    .filter((line) => /[\p{L}\p{N}]/u.test(line))
     .map(toIngredient)
 }

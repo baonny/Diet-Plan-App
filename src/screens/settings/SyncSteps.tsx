@@ -85,7 +85,8 @@ export function KeyStep({ number, heading }: Pick<StepProps, 'number' | 'heading
         each device.
       </p>
       <GitHubLink to={NEW_KEY} purpose="to make an access key" />
-      <ul className="flex flex-col gap-2">
+      {/* The role keeps it a list for VoiceOver, which drops a list without bullets. */}
+      <ul role="list" className="flex flex-col gap-2">
         {KEY_CHECKS.map((check) => (
           <li key={check} className="flex gap-2">
             <Check aria-hidden className="mt-0.5 size-5 shrink-0 text-primary" />

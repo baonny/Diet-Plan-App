@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { emptyDoc, putRow } from '../../core/doc'
 import { removeProtein } from '../../core/proteins'
 import type { Doc, Group } from '../../core/types'
-import { isEitherOr, sameProteins, startingRows } from './rows'
+import { isEitherOr, rowsToSave, sameProteins, startingRows } from './rows'
 
 /** Hands out "row-1", "row-2" ... so the ids in the results can be told apart. */
 function rowIds() {
@@ -115,5 +115,30 @@ describe('startingRows', () => {
     const copy = structuredClone(suggested)
     startingRows(emptyDoc(), suggested, rowIds())
     expect(suggested).toEqual(copy)
+  })
+})
+
+describe('rowsToSave', () => {
+  const usual = [
+    group('s1', ['beef'], 1),
+    group('s2', ['chicken'], 0),
+    group('s3', ['chicken', 'tofu', 'fish'], 3),
+  ]
+
+  test('keeps the rows with days, and the rows without that the plan before had', () => {
+    const rows = [
+      group('beef', ['beef'], 1),
+      group('pork', ['pork'], 0),
+      group('chicken', ['chicken'], 0),
+      group('fish', ['fish'], 0),
+      group('flex', ['fish', 'tofu', 'chicken'], 0),
+      group('new', ['beef', 'pork'], 2),
+    ]
+    expect(rowsToSave(rows, usual).map(({ id }) => id)).toEqual(['beef', 'chicken', 'flex', 'new'])
+  })
+
+  test('with nothing suggested, keeps only the rows with days', () => {
+    const rows = [group('beef', ['beef'], 7), group('pork', ['pork'], 0)]
+    expect(rowsToSave(rows, [])).toEqual([group('beef', ['beef'], 7)])
   })
 })

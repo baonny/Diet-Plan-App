@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useBlocker, useNavigate, useSearchParams } from 'react-router'
 import { useDispatch, useDoc } from '../../app/store'
 import { saveRecipe, validateRecipe, type RecipeErrors } from '../../core/recipes'
@@ -56,6 +56,16 @@ export function useRecipeForm(recipe: Recipe | undefined) {
   const mayLeave = useRef(false)
   const changed = photo.chosen !== null || isChanged(start, draft)
   const blocker = useBlocker(() => changed && !mayLeave.current)
+
+  // Reloading or closing the page is not the router's to stop: there the browser asks.
+  useEffect(() => {
+    if (!changed) return
+    const ask = (event: BeforeUnloadEvent) => {
+      if (!mayLeave.current) event.preventDefault()
+    }
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [changed])
 
   function set(change: Partial<FormDraft>) {
     setDraft((current) => ({ ...current, ...change }))

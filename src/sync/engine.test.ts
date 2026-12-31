@@ -157,6 +157,7 @@ function fakeDevice(
   let memory: SyncMemory = { settings: null, uploadedPhotoIds: [], lastSyncedAt: null }
   const photos = new Map<Id, Blob>()
   const opened: SyncSettings[] = []
+  let lock = Promise.resolve()
 
   const device: Device = {
     getDoc: () => doc,
@@ -175,15 +176,23 @@ function fakeDevice(
     },
   }
 
-  const sync = createSync({
-    device,
-    openRemote(settings) {
-      opened.push(settings)
-      return pick(settings).remote
-    },
-    checkAccess,
-    now: () => Date.now(),
-  })
+  /** One tab with the app open. Like in a browser, the tabs of a device share one lock. */
+  const openTab = () =>
+    createSync({
+      device,
+      openRemote(settings) {
+        opened.push(settings)
+        return pick(settings).remote
+      },
+      checkAccess,
+      now: () => Date.now(),
+      exclusive(job) {
+        const done = lock.then(job)
+        lock = done.catch(() => {})
+        return done
+      },
+    })
+  const sync = openTab()
 
   /** Saves a recipe on this device, the way the rest of the app would. */
   function save(row: Recipe): void {
@@ -192,6 +201,7 @@ function fakeDevice(
 
   return {
     sync,
+    openTab,
     device,
     photos,
     /** The settings of every cycle so far. */
@@ -277,7 +287,8 @@ describe('turning sync on and off', () => {
 
     await phone.sync.connect({ owner: ' ben ', repo: 'dinner-data\n', token: '\tsecret-key ' })
 
-    expect(checked).toEqual([SETTINGS])
+    // Once before anything is saved, and once more by the first sync, as by every sync.
+    expect(checked).toEqual([SETTINGS, SETTINGS])
     expect(phone.sync.getSettings()).toEqual(SETTINGS)
     expect(phone.memory().settings).toEqual(SETTINGS)
     expect(phone.opened).toEqual([SETTINGS])
@@ -346,6 +357,72 @@ describe('turning sync on and off', () => {
     // The photo is sent again, because the second repository does not have it.
     expect(second.photos.get('photo-1')).toBe(PHOTO)
     expect(sameRows(second.doc(), phone.doc())).toBe(true)
+  })
+
+  test('the same repository name under another owner starts with nothing remembered', async () => {
+    const first = fakeRepository()
+    const second = fakeRepository()
+    const phone = fakeDevice(first, {
+      pick: (settings) => (settings.owner === 'someone-else' ? second : first),
+    })
+    phone.saveWithPhoto(recipe('stew', 'Beef stew', 5, 'photo-1'))
+    await phone.sync.connect(SETTINGS)
+
+    await phone.sync.connect({ ...SETTINGS, owner: 'someone-else' })
+
+    expect(second.photos.get('photo-1')).toBe(PHOTO)
+  })
+})
+
+describe('with the app open in two tabs', () => {
+  async function twoTabs() {
+    const repository = fakeRepository()
+    const phone = fakeDevice(repository)
+    const otherTab = phone.openTab()
+    await phone.sync.connect(SETTINGS)
+    await otherTab.start()
+    repository.calls.length = 0
+    return { repository, phone, otherTab }
+  }
+
+  test('a tab learns at its next sync that the other tab disconnected', async () => {
+    const { repository, phone, otherTab } = await twoTabs()
+    await phone.sync.disconnect()
+
+    otherTab.request()
+    await vi.advanceTimersByTimeAsync(60_000)
+    await otherTab.syncNow()
+
+    expect(otherTab.getStatus()).toEqual({ state: 'off' })
+    expect(otherTab.getSettings()).toBeNull()
+    expect(phone.memory().settings).toBeNull()
+    expect(repository.calls).toEqual([])
+  })
+
+  test('a tab uses the key the other tab connected with', async () => {
+    const { phone, otherTab } = await twoTabs()
+    const newKey = { ...SETTINGS, token: 'new-key' }
+    await phone.sync.connect(newKey)
+
+    await otherTab.syncNow()
+
+    expect(otherTab.getSettings()).toEqual(newKey)
+    expect(phone.opened.at(-1)).toEqual(newKey)
+    expect(phone.memory().settings).toEqual(newKey)
+  })
+
+  test('a disconnect waits for the sync under way in the other tab, which then cannot save the key again', async () => {
+    const { repository, phone, otherTab } = await twoTabs()
+    const release = repository.hold()
+    const syncing = otherTab.syncNow()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(otherTab.getStatus()).toEqual({ state: 'syncing' })
+
+    const disconnecting = phone.sync.disconnect()
+    release()
+    await Promise.all([syncing, disconnecting])
+
+    expect(phone.memory().settings).toBeNull()
   })
 })
 
@@ -475,6 +552,56 @@ describe('one cycle', () => {
     expect(repository.calls).toEqual(['readData'])
     expect(repository.text()).toBe(text)
     expect(phone.doc()).toBe(data)
+  })
+
+  test('a file with a stamp later than any clock can show is refused and never reaches the device', async () => {
+    const repository = fakeRepository()
+    const text = fileWith(recipe('soup', 'Soup', 2 ** 53))
+    repository.put(text)
+    const phone = fakeDevice(repository)
+    phone.save(recipe('stew', 'Beef stew', 5))
+    const data = phone.doc()
+
+    await phone.sync.connect(SETTINGS)
+
+    expect(phone.sync.getStatus()).toEqual({ state: 'needs-attention', reason: 'invalid' })
+    expect(repository.calls).toEqual(['readData'])
+    expect(repository.text()).toBe(text)
+    expect(phone.doc()).toBe(data)
+  })
+
+  test('a file stamped by a clock set years ahead is still taken in', async () => {
+    const repository = fakeRepository()
+    repository.put(fileWith(recipe('soup', 'Soup', Date.UTC(2090, 0, 1))))
+    const phone = fakeDevice(repository)
+
+    await phone.sync.connect(SETTINGS)
+
+    expect(phone.sync.getStatus()).toEqual({ state: 'synced', at: START })
+    expect(Object.keys(phone.doc().recipes)).toEqual(['soup'])
+  })
+
+  test('a repository that was made public stops syncing until it is private again', async () => {
+    const repository = fakeRepository()
+    let isPublic = false
+    const phone = fakeDevice(repository, {
+      checkAccess: async () => {
+        if (isPublic) throw new RemoteError('not-private', 'This repository is public.')
+      },
+    })
+    await phone.sync.connect(SETTINGS)
+    repository.calls.length = 0
+    phone.save(recipe('stew', 'Beef stew', 5))
+
+    isPublic = true
+    await phone.sync.syncNow()
+    expect(phone.sync.getStatus()).toEqual({ state: 'needs-attention', reason: 'not-private' })
+    expect(repository.calls).toEqual([])
+
+    isPublic = false
+    await phone.sync.syncNow()
+    expect(phone.sync.getStatus()).toEqual({ state: 'synced', at: START })
+    expect(Object.keys(repository.doc().recipes)).toEqual(['stew'])
   })
 
   test('data this app itself could not read back is never uploaded', async () => {
@@ -616,18 +743,57 @@ describe('photos', () => {
     expect([...repository.photos.keys()]).toEqual(['photo-1', 'photo-2'])
   })
 
-  test('of removed recipes are neither sent nor fetched', async () => {
+  test('of removed recipes travel too, because plans and the recipe page still show them', async () => {
     const repository = fakeRepository()
     const phone = fakeDevice(repository)
     const mac = fakeDevice(repository)
     phone.saveWithPhoto({ ...recipe('stew', 'Beef stew', 5, 'photo-1'), deleted: true })
 
     await phone.sync.connect(SETTINGS)
-    repository.photos.set('photo-1', PHOTO)
     await mac.sync.connect(SETTINGS)
 
-    expect(repository.calls).toEqual(['readData', 'writeData', 'readData'])
-    expect(mac.photos.size).toBe(0)
+    expect(repository.photos.get('photo-1')).toBe(PHOTO)
+    expect(mac.photos.get('photo-1')).toBe(PHOTO)
+  })
+
+  test('are sent again after the repository was emptied or made again', async () => {
+    const emptied = fakeRepository()
+    const phone = fakeDevice(emptied)
+    phone.saveWithPhoto(recipe('stew', 'Beef stew', 5, 'photo-1'))
+    // An earlier visit sent the photo to the repository as it was then.
+    phone.remembers({ settings: SETTINGS, uploadedPhotoIds: ['photo-1'], lastSyncedAt: START })
+
+    await phone.sync.start()
+
+    expect(emptied.photos.get('photo-1')).toBe(PHOTO)
+    expect(phone.memory().uploadedPhotoIds).toEqual(['photo-1'])
+  })
+
+  test('several photos each go up once, however many cycles follow', async () => {
+    const repository = fakeRepository()
+    const phone = fakeDevice(repository)
+    phone.saveWithPhoto(recipe('stew', 'Beef stew', 5, 'photo-1'))
+    phone.saveWithPhoto(recipe('curry', 'Tofu curry', 7, 'photo-2'))
+
+    await phone.sync.connect(SETTINGS)
+    await phone.sync.syncNow()
+    await phone.sync.syncNow()
+
+    expect(count(repository, 'writePhoto photo-1')).toBe(1)
+    expect(count(repository, 'writePhoto photo-2')).toBe(1)
+  })
+
+  test('a photo missing from the repository does not hold up the ones after it', async () => {
+    const repository = fakeRepository()
+    const mac = fakeDevice(repository)
+    repository.put(
+      fileWith(recipe('stew', 'Beef stew', 5, 'photo-1'), recipe('curry', 'Curry', 7, 'photo-2')),
+    )
+    repository.photos.set('photo-2', PHOTO)
+
+    await mac.sync.connect(SETTINGS)
+
+    expect(mac.photos.get('photo-2')).toBe(PHOTO)
   })
 })
 
@@ -671,7 +837,43 @@ describe('when cycles run', () => {
     expect(repository.calls).toEqual(['readData'])
   })
 
-  test('a cycle never starts less than 20 seconds after the previous one started', async () => {
+  test('a change made right after a sync that sent nothing goes a second later', async () => {
+    const { repository, phone } = await connected()
+    await vi.advanceTimersByTimeAsync(60_000)
+    // As when the app is opened: this sync only reads.
+    await phone.sync.syncNow()
+    repository.calls.length = 0
+
+    phone.sync.request()
+    await vi.advanceTimersByTimeAsync(999)
+    expect(repository.calls).toEqual([])
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(repository.calls).toEqual(['readData'])
+  })
+
+  test('the booked sync goes at once when asked, as when the app is put away', async () => {
+    const { repository, phone } = await connected()
+    phone.save(recipe('stew', 'Beef stew', 5))
+    phone.sync.request()
+
+    phone.sync.flush()
+    await settle()
+
+    expect(repository.calls).toEqual(['readData', 'writeData'])
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  test('nothing goes when asked to hurry while no sync is booked', async () => {
+    const { repository, phone } = await connected()
+
+    phone.sync.flush()
+    await settle()
+
+    expect(repository.calls).toEqual([])
+  })
+
+  test('a cycle never starts less than 20 seconds after the last save', async () => {
     const { repository, phone } = await connected()
 
     phone.sync.request()
@@ -742,7 +944,10 @@ describe('when cycles run', () => {
     expect(Object.keys(repository.doc().recipes)).toEqual(['stew'])
     expect(Object.keys(phone.doc().recipes).sort()).toEqual(['curry', 'stew'])
 
-    await vi.advanceTimersByTimeAsync(20_000)
+    // It was asked for before this cycle saved, and still keeps its distance from that save.
+    await vi.advanceTimersByTimeAsync(19_999)
+    expect(Object.keys(repository.doc().recipes)).toEqual(['stew'])
+    await vi.advanceTimersByTimeAsync(1)
     expect(Object.keys(repository.doc().recipes).sort()).toEqual(['curry', 'stew'])
   })
 })
@@ -788,6 +993,66 @@ describe('after a failure', () => {
     await vi.advanceTimersByTimeAsync(30_000)
 
     expect(phone.sync.getStatus().state).toBe('synced')
+  })
+
+  test('a rate limit is tried again without anyone asking', async () => {
+    const repository = fakeRepository()
+    const phone = fakeDevice(repository)
+    repository.fail('rate-limit')
+
+    await phone.sync.connect(SETTINGS)
+    repository.recover()
+    await vi.advanceTimersByTimeAsync(30_000)
+
+    expect(phone.sync.getStatus().state).toBe('synced')
+  })
+
+  test('the waits grow up to 15 minutes, and start over after a sync that worked', async () => {
+    const repository = fakeRepository()
+    const phone = fakeDevice(repository)
+    repository.fail('server')
+    await phone.sync.connect(SETTINGS)
+
+    let reads = 1
+    for (const wait of [30_000, 60_000, 120_000, 300_000, 900_000, 900_000]) {
+      await vi.advanceTimersByTimeAsync(wait - 1)
+      expect(count(repository, 'readData')).toBe(reads)
+      await vi.advanceTimersByTimeAsync(1)
+      reads += 1
+      expect(count(repository, 'readData')).toBe(reads)
+    }
+
+    repository.recover()
+    await phone.sync.syncNow()
+    expect(phone.sync.getStatus().state).toBe('synced')
+    repository.fail('server')
+    await phone.sync.syncNow()
+    reads = count(repository, 'readData')
+
+    await vi.advanceTimersByTimeAsync(29_999)
+    expect(count(repository, 'readData')).toBe(reads)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(count(repository, 'readData')).toBe(reads + 1)
+  })
+
+  test('a change made during a cycle that fails goes after the usual wait, not the retry wait', async () => {
+    const repository = fakeRepository()
+    const phone = fakeDevice(repository)
+    repository.fail('server')
+    await phone.sync.connect(SETTINGS)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(count(repository, 'readData')).toBe(2)
+
+    const release = repository.hold()
+    const running = phone.sync.syncNow()
+    await vi.advanceTimersByTimeAsync(0)
+    phone.sync.request()
+    release()
+    await running
+    expect(count(repository, 'readData')).toBe(3)
+
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(count(repository, 'readData')).toBe(4)
   })
 
   test('a problem only the user can fix is not tried again', async () => {

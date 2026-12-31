@@ -1,6 +1,7 @@
 import { flushSync } from 'react-dom'
 import { useDispatch, useDoc } from '../../app/store'
-import { planLabel, removedPlans, restorePlan } from '../../core/plans'
+import { useToday } from '../../app/today'
+import { canRestorePlan, planLabel, removedPlans, restorePlan } from '../../core/plans'
 import type { Plan } from '../../core/types'
 import { Button } from '../../ui/Button'
 import { Card } from '../../ui/Card'
@@ -12,12 +13,16 @@ function restoreButtonId(plan: Plan): string {
   return `restore-${plan.id}`
 }
 
-/** The plans that were deleted, each with the way to bring it back. Nothing when there are none. */
+/**
+ * The deleted plans that can come back, each with the way to do it. Nothing when there are none.
+ * A plan whose carried-over dishes have moved on is not listed: it would come back short.
+ */
 export function DeletedPlans() {
   const doc = useDoc()
   const dispatch = useDispatch()
   const toast = useToast()
-  const removed = removedPlans(doc)
+  const today = useToday()
+  const removed = removedPlans(doc).filter((plan) => canRestorePlan(doc, plan))
 
   if (removed.length === 0) return null
 
@@ -28,7 +33,7 @@ export function DeletedPlans() {
     // Done at once, so the row is gone and the plan's card is there before the focus moves.
     const undo = flushSync(() => dispatch(restorePlan(plan.id)))
     toast({
-      message: `Plan ${planLabel(plan)} is back`,
+      message: `Plan ${planLabel(plan, today)} is back`,
       tone: 'success',
       action: { label: 'Undo', onAction: undo },
     })
@@ -44,11 +49,11 @@ export function DeletedPlans() {
         <ul role="list" className="divide-y divide-line">
           {removed.map((plan) => (
             <li key={plan.id} className="flex items-center gap-3 py-2">
-              <p className="min-w-0 flex-1 font-bold">{planLabel(plan)}</p>
+              <p className="min-w-0 flex-1 font-bold">{planLabel(plan, today)}</p>
               <Button
                 id={restoreButtonId(plan)}
                 variant="secondary"
-                aria-label={`Restore plan ${planLabel(plan)}`}
+                aria-label={`Restore plan ${planLabel(plan, today)}`}
                 onClick={(event) => restore(plan, event.currentTarget)}
               >
                 Restore

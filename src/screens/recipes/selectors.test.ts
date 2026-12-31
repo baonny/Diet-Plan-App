@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'vitest'
 import { emptyDoc } from '../../core/doc'
-import { addProtein, removeProtein } from '../../core/proteins'
+import { activeProteins, addProtein, removeProtein } from '../../core/proteins'
 import { removeRecipe, saveRecipe } from '../../core/recipes'
 import type { Command, Doc } from '../../core/types'
 import {
   bringsProteinBack,
   findRecipe,
   linkHost,
+  proteinChoices,
   proteinNameError,
   recipesWithoutProtein,
   removedProteins,
@@ -84,6 +85,20 @@ describe('removedProteins', () => {
   test('lists the removed proteins from A to Z', () => {
     const doc = apply(start, removeProtein('tofu'), removeProtein('beef'))
     expect(removedProteins(doc).map(({ name }) => name)).toEqual(['Beef', 'Tofu'])
+  })
+})
+
+describe('proteinChoices', () => {
+  const doc = apply(start, removeProtein('tofu'), removeProtein('beef'))
+  const choices = (keptIds: string[]) => proteinChoices(doc, keptIds).map(({ name }) => name)
+
+  test('offers the proteins in use', () => {
+    expect(proteinChoices(doc, [])).toEqual(activeProteins(doc))
+  })
+
+  test('adds the removed proteins the recipe was saved with, after the ones in use', () => {
+    expect(choices(['tofu', 'pork', 'gone'])).toEqual(['Chicken', 'Fish', 'Pork', 'Tofu'])
+    expect(choices(['tofu', 'beef'])).toEqual(['Chicken', 'Fish', 'Pork', 'Beef', 'Tofu'])
   })
 })
 

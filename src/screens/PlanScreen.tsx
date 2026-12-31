@@ -1,14 +1,11 @@
-import { CalendarSearch, Trash2 } from 'lucide-react'
+import { Trash2 } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router'
 import { useDispatch, useDoc } from '../app/store'
-import { live } from '../core/doc'
-import { canRemovePlan, removePlan } from '../core/plans'
+import { canRemovePlan, findPlan, removePlan } from '../core/plans'
 import type { Plan } from '../core/types'
 import { Button } from '../ui/Button'
-import { ButtonLink } from '../ui/ButtonLink'
-import { EmptyState } from '../ui/EmptyState'
-import { PageHeader } from '../ui/PageHeader'
 import { useToast } from '../ui/useToast'
+import { PlanNotFound } from './plan/PlanNotFound'
 import { PlanView } from './plan/PlanView'
 
 const back = { to: '/plans', label: 'Plans' }
@@ -17,20 +14,10 @@ const back = { to: '/plans', label: 'Plans' }
 export function PlanScreen() {
   const { planId } = useParams()
   const doc = useDoc()
-  const plan = live(doc.plans).find(({ id }) => id === planId)
+  const plan = findPlan(doc, planId)
 
-  if (plan === undefined) {
-    return (
-      <>
-        <PageHeader title="Plan" back={back} />
-        <EmptyState
-          icon={CalendarSearch}
-          title="Plan not found"
-          text="It may have been deleted, or not arrived from your other device yet."
-          action={<ButtonLink to="/plans">See all plans</ButtonLink>}
-        />
-      </>
-    )
+  if (plan === undefined || plan.deleted) {
+    return <PlanNotFound title="Plan" back={back} plan={plan} />
   }
 
   return (

@@ -4,7 +4,7 @@ import { useId, type ReactNode } from 'react'
 import { useDoc } from '../../app/store'
 import { useToday } from '../../app/today'
 import { groceryList } from '../../core/grocery'
-import { planLabel, planProgress } from '../../core/plans'
+import { leftToChoose, planLabel, planProgress } from '../../core/plans'
 import type { Plan } from '../../core/types'
 import { Banner } from '../../ui/Banner'
 import { ButtonLink } from '../../ui/ButtonLink'
@@ -59,7 +59,7 @@ export function PlanView({ plan, back, actions, notice, extraLink }: PlanViewPro
               max={progress.days}
             />
             <p className="min-w-0 text-lg font-bold">
-              <ProgressWords progress={progress} />
+              <ProgressWords progress={progress} toChoose={leftToChoose(doc, plan, today)} />
             </p>
           </Card>
 

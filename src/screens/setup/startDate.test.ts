@@ -1,6 +1,25 @@
 import { describe, expect, test } from 'vitest'
 import { formatDay, planEnd } from '../../core/dates'
-import { canStartOn, FIRST_START, LAST_START } from './startDate'
+import { canStartOn, FIRST_START, LAST_START, startDateError } from './startDate'
+
+describe('startDateError', () => {
+  test('says nothing about a date a plan can start on, or while no date is chosen', () => {
+    expect(startDateError('2027-01-04')).toBeUndefined()
+    expect(startDateError(LAST_START)).toBeUndefined()
+    expect(startDateError('')).toBeUndefined()
+  })
+
+  test('asks for the whole year when it was typed short', () => {
+    expect(startDateError('0027-01-04')).toBe('Check the year. It needs all four digits.')
+  })
+
+  test('says so in its own words when the date is too far away', () => {
+    const tooFar = 'That date is too far away. Choose an earlier one.'
+    expect(startDateError('9999-12-01')).toBe(tooFar)
+    expect(startDateError('10000-01-01')).toBe(tooFar)
+    expect(startDateError('275760-09-13')).toBe(tooFar)
+  })
+})
 
 describe('canStartOn', () => {
   test('takes an ordinary date', () => {

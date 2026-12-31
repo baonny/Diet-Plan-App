@@ -73,6 +73,11 @@ describe('groceryKey', () => {
     expect(groceryKey('  Olive \t OIL ')).toBe('olive oil')
     expect(groceryKey('olive oil')).toBe('olive oil')
   })
+
+  test('folds look-alike characters into their plain form', () => {
+    expect(groceryKey('ｔｏｆｕ')).toBe('tofu')
+    expect(groceryKey('ﬁsh')).toBe('fish')
+  })
 })
 
 describe('groceryList', () => {

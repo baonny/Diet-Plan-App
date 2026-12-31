@@ -182,6 +182,22 @@ describe('what sync remembers', () => {
   })
 })
 
+test('steps aside at once when a later version of the app needs to change the storage', async () => {
+  const name = freshName()
+  let told = 0
+  opened.push(
+    await openDb(name, () => {
+      told += 1
+    }),
+  )
+
+  // Without stepping aside, this would wait for as long as the first one stays open.
+  const later = await openDB(name, 2)
+  later.close()
+
+  expect(told).toBe(1)
+})
+
 test('the database is called "dinner-plan" unless another name is given', async () => {
   opened.push(await openDb())
 

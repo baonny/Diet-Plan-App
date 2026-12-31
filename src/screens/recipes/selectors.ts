@@ -1,5 +1,5 @@
 import { live, proteinId } from '../../core/doc'
-import { activeProteins, byName, isProteinNameTaken } from '../../core/proteins'
+import { activeProteins, byName, isProteinNameTaken, sameName } from '../../core/proteins'
 import type { Doc, Id, Protein, Recipe } from '../../core/types'
 
 /*
@@ -33,9 +33,13 @@ export function removedProteins(doc: Doc): Protein[] {
     .toSorted(byName)
 }
 
-// The test src/core/proteins.ts uses to tell whether two names are the same protein.
-function sameName(a: string, b: string): boolean {
-  return proteinId(a) === proteinId(b)
+/**
+ * The proteins a recipe's form offers: those in use, then the removed ones among `keptIds`.
+ * A recipe keeps the proteins it was saved with when they are removed, so they stay on offer.
+ */
+export function proteinChoices(doc: Doc, keptIds: Id[]): Protein[] {
+  const kept = removedProteins(doc).filter((protein) => keptIds.includes(protein.id))
+  return [...activeProteins(doc), ...kept]
 }
 
 /** What to fix in a protein name that was typed, or undefined when it can be used. */

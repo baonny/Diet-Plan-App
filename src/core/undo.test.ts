@@ -31,7 +31,7 @@ const recipe = (name: string) => ({
   photoId: null,
 })
 
-/** A week plan with one beef group of 3 days and two beef recipes. */
+/** A week plan with a beef group of 3 days, a pork group for the rest, and two beef recipes. */
 function planned(): Doc {
   let doc = apply(emptyDoc(), saveRecipe('stew', recipe('Stew')), 1)
   doc = apply(doc, saveRecipe('chili', recipe('Chili')), 2)
@@ -41,7 +41,10 @@ function planned(): Doc {
       id: 'plan',
       kind: 'week',
       startDate: '2027-01-04',
-      groups: [{ id: 'group', proteinIds: ['beef'], count: 3 }],
+      groups: [
+        { id: 'group', proteinIds: ['beef'], count: 3 },
+        { id: 'rest', proteinIds: ['pork'], count: 4 },
+      ],
       carryOver: [],
       drop: [],
     }),

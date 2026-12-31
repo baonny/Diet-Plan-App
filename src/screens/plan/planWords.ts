@@ -4,6 +4,7 @@ import { live } from '../../core/doc'
 import {
   groupLabel,
   hasEnded,
+  leftToChoose,
   planLastDay,
   planProgress,
   type PlanProgress,
@@ -25,9 +26,12 @@ export function planSubtitle(plan: Plan, today: IsoDate): string {
 }
 
 /** How far a plan is, in parts: "3 of 7 done", "4 to cook", and "2 still to choose" if so. */
-export function progressParts({ days, picked, cooked, leftovers, toCook }: PlanProgress): string[] {
+export function progressParts(
+  { days, cooked, leftovers, toCook }: PlanProgress,
+  toChoose: number,
+): string[] {
   const parts = [`${cooked + leftovers} of ${days} done`, `${toCook} to cook`]
-  if (picked < days) parts.push(`${days - picked} still to choose`)
+  if (toChoose > 0) parts.push(`${toChoose} still to choose`)
   return parts
 }
 
@@ -61,15 +65,16 @@ export interface Callout {
 /** What the plan has to say right now, most pressing first. Usually nothing. */
 export function planCallouts(doc: Doc, plan: Plan, today: IsoDate): Callout[] {
   const { days, picked, cooked, leftovers, toCook } = planProgress(doc, plan)
+  const toChoose = leftToChoose(doc, plan, today)
   const pick = `/plans/${plan.id}/pick`
   const isLatest = !hasLaterPlan(doc, plan)
   const callouts: Callout[] = []
 
-  if (picked < days) {
+  if (toChoose > 0) {
     callouts.push({
       id: 'choose',
       tone: 'info',
-      message: `${countOf(days - picked, 'dish', 'dishes')} still to choose.`,
+      message: `${countOf(toChoose, 'dish', 'dishes')} still to choose.`,
       action: { label: 'Choose', to: pick },
     })
   }

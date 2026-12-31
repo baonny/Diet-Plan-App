@@ -32,7 +32,8 @@ function LineSection({ title, headingRef, lines, moved, onToggle }: LineSectionP
     // The whole section slides when the list above it grows or shrinks.
     <motion.div layout="position" transition={transitions.rowMove}>
       <Section title={title} headingRef={headingRef} count={lines.length}>
-        <ul>
+        {/* The role keeps it a list for VoiceOver, which drops a list without bullets. */}
+        <ul role="list">
           {lines.map((line) => (
             <motion.li
               key={line.key}

@@ -2,15 +2,19 @@ import { describe, expect, test } from 'vitest'
 import { emptyDoc, parseDoc, putRow } from './doc'
 import {
   canRemovePlan,
+  canRestorePlan,
   carrySource,
   createPlan,
   currentPlan,
   daysLeft,
   defaultStartDate,
+  dishesToCarry,
+  findPlan,
   groupLabel,
   hasEnded,
   homePlan,
   leftoversNote,
+  leftToChoose,
   planLabel,
   planLastDay,
   planLength,
@@ -107,6 +111,7 @@ function ids(rows: { id: string }[]): string[] {
 }
 
 const sixBeef = [group('g1', 6, 'beef')]
+const sevenBeef = [group('g1', 7, 'beef')]
 
 /** The command that sets up the week of 11 January. */
 function planNextWeek(carryOver: string[], drop: string[], groups = sixBeef) {
@@ -137,6 +142,17 @@ describe('plan dates', () => {
     const month = plan('m', 'month', '2027-01-15')
     expect(planLastDay(month)).toBe('2027-02-14')
     expect(planLabel(month)).toBe('15 Jan – 14 Feb')
+  })
+
+  test('the label names the year of a plan that has no day in this year', () => {
+    const lastYear = plan('w', 'week', '2026-01-05')
+    expect(planLabel(lastYear, '2027-01-06')).toBe('5–11 Jan 2026')
+    expect(planLabel(lastYear, '2026-12-31')).toBe('5–11 Jan')
+
+    const overNewYear = plan('w', 'week', '2026-12-28')
+    expect(planLabel(overNewYear, '2026-12-30')).toBe('28 Dec – 3 Jan')
+    expect(planLabel(overNewYear, '2027-01-02')).toBe('28 Dec – 3 Jan')
+    expect(planLabel(overNewYear, '2028-01-02')).toBe('28 Dec – 3 Jan 2027')
   })
 })
 
@@ -219,7 +235,7 @@ describe('previousPlan', () => {
     ],
   })
 
-  test('is the plan with the latest start date on or before the given day', () => {
+  test('of the plans that start on or before the given day, is the one that ends last', () => {
     expect(previousPlan(doc, '2027-01-10')?.id).toBe('jan-4')
     expect(previousPlan(doc, '2027-01-11')?.id).toBe('jan-11')
     expect(previousPlan(doc, '2027-03-01')?.id).toBe('feb-1')
@@ -232,6 +248,14 @@ describe('previousPlan', () => {
   test('is null when no plan starts that early', () => {
     expect(previousPlan(doc, '2027-01-03')).toBeNull()
     expect(previousPlan(emptyDoc(), '2027-01-11')).toBeNull()
+  })
+
+  test('when plans overlap, is the one that was in use last, not the one that started last', () => {
+    const overlapping = docWith({
+      plans: [plan('month', 'month', '2027-01-01'), plan('week', 'week', '2027-01-04')],
+    })
+    expect(previousPlan(overlapping, '2027-02-01')?.id).toBe('month')
+    expect(previousPlan(overlapping, '2027-01-03')?.id).toBe('month')
   })
 })
 
@@ -364,12 +388,13 @@ describe('suggestedGroups', () => {
       ])
     })
 
-    test('a group that runs out of days goes, and the next dish uses a wider group', () => {
+    test('a group that runs out of days stays, with none, and the next dish uses a wider group', () => {
       const carried = ['roast-1', 'roast-2', 'roast-3']
       expect(suggestedGroups(doc, 'week', '2027-01-11', carried, groupIds())).toEqual([
         group('g1', 2, 'chicken', 'tofu', 'fish'),
-        group('g2', 1, 'beef', 'pork'),
-        group('g3', 1, 'beef', 'fish'),
+        group('g2', 0, 'chicken'),
+        group('g3', 1, 'beef', 'pork'),
+        group('g4', 1, 'beef', 'fish'),
       ])
     })
 
@@ -377,7 +402,8 @@ describe('suggestedGroups', () => {
       expect(suggestedGroups(doc, 'week', '2027-01-11', ['stew'], groupIds())).toEqual([
         group('g1', 3, 'chicken', 'tofu', 'fish'),
         group('g2', 2, 'chicken'),
-        group('g3', 1, 'beef', 'fish'),
+        group('g3', 0, 'beef', 'pork'),
+        group('g4', 1, 'beef', 'fish'),
       ])
     })
 
@@ -385,6 +411,8 @@ describe('suggestedGroups', () => {
       expect(suggestedGroups(doc, 'week', '2027-01-11', ['ribs', 'stew'], groupIds())).toEqual([
         group('g1', 3, 'chicken', 'tofu', 'fish'),
         group('g2', 2, 'chicken'),
+        group('g3', 0, 'beef', 'pork'),
+        group('g4', 0, 'beef', 'fish'),
       ])
     })
 
@@ -456,26 +484,27 @@ describe('createPlan', () => {
   })
 
   test('writes the plan row', () => {
-    const after = planNextWeek([], [])(before, testCtx())
+    const after = planNextWeek([], [], sevenBeef)(before, testCtx())
     expect(after.plans.next).toEqual({
       id: 'next',
       updatedAt: 99,
       deleted: false,
       kind: 'week',
       startDate: '2027-01-11',
-      groups: sixBeef,
+      groups: sevenBeef,
     })
     expect(after.dishes).toBe(before.dishes)
   })
 
-  test('moves the carried dishes into the new plan, outside any group', () => {
+  test('moves a carried dish into the group of its protein, which gets one more day', () => {
     const after = planNextWeek(['carry-me'], [])(before, testCtx())
     expect(after.dishes['carry-me']).toEqual({
       ...before.dishes['carry-me'],
       planId: 'next',
-      groupId: null,
+      groupId: 'g1',
       updatedAt: 99,
     })
+    expect(after.plans.next?.groups).toEqual(sevenBeef)
     expect(ids(uncookedDishes(after, 'next'))).toEqual(['carry-me'])
     expect(ids(uncookedDishes(after, 'last'))).toEqual(['drop-me', 'leave-me'])
   })
@@ -493,27 +522,77 @@ describe('createPlan', () => {
 
   test('ignores dishes that were cooked, swapped for leftovers or removed, and unknown ids', () => {
     const done = ['cooked', 'swapped', 'removed', 'no-such-dish']
-    expect(planNextWeek(done, [])(before, testCtx()).dishes).toEqual(before.dishes)
-    expect(planNextWeek([], done)(before, testCtx()).dishes).toEqual(before.dishes)
+    expect(planNextWeek(done, [], sevenBeef)(before, testCtx()).dishes).toEqual(before.dishes)
+    expect(planNextWeek([], done, sevenBeef)(before, testCtx()).dishes).toEqual(before.dishes)
   })
 
-  test('leaves it to the screen to check that the counts add up', () => {
-    const tooMany = [group('g1', 20, 'beef')]
-    const after = planNextWeek([], [], tooMany)(before, testCtx())
-    expect(after.plans.next?.groups).toEqual(tooMany)
+  describe('placing carried dishes', () => {
+    const groups = [
+      group('flex', 3, 'chicken', 'tofu', 'fish'),
+      group('chicken', 0, 'chicken'),
+      group('beef', 1, 'beef'),
+      group('pork', 0, 'pork'),
+    ]
+    const leftOver = docWith({
+      recipes,
+      plans: [plan('last', 'week', '2027-01-04')],
+      dishes: [
+        dish('roast', 'last', 'roast', { groupId: 'x' }),
+        dish('salmon', 'last', 'salmon', { groupId: 'x' }),
+        dish('mapo', 'last', 'mapo', { groupId: 'x' }),
+        dish('ribs', 'last', 'ribs', { groupId: 'x' }),
+        dish('no-recipe', 'last', 'nope', { groupId: 'x' }),
+      ],
+    })
+
+    test('each goes to the group that allows its protein and the fewest others', () => {
+      const carried = ['roast', 'salmon', 'mapo']
+      const after = planNextWeek(carried, [], groups)(leftOver, testCtx())
+      expect(after.dishes.roast?.groupId).toBe('chicken')
+      expect(after.dishes.salmon?.groupId).toBe('flex')
+      expect(after.dishes.mapo?.groupId).toBe('flex')
+    })
+
+    test('the plan keeps each count plus the dishes placed there, and no group without days', () => {
+      const carried = ['roast', 'salmon', 'mapo']
+      const after = planNextWeek(carried, [], groups)(leftOver, testCtx())
+      expect(after.plans.next?.groups).toEqual([
+        group('flex', 5, 'chicken', 'tofu', 'fish'),
+        group('chicken', 1, 'chicken'),
+        group('beef', 1, 'beef'),
+      ])
+    })
+
+    test('a dish that fits no group stays outside the groups and uses a day by itself', () => {
+      const noPork = [group('flex', 5, 'chicken', 'tofu', 'fish')]
+      const after = planNextWeek(['ribs', 'no-recipe'], [], noPork)(leftOver, testCtx())
+      expect(after.dishes.ribs).toMatchObject({ planId: 'next', groupId: null })
+      expect(after.dishes['no-recipe']).toMatchObject({ planId: 'next', groupId: null })
+      expect(after.plans.next?.groups).toEqual(noPork)
+    })
+  })
+
+  test('saves nothing when the counts and the moved dishes do not add up to its days', () => {
+    expect(planNextWeek([], [])(before, testCtx())).toBe(before)
+    expect(planNextWeek([], [], [group('g1', 20, 'beef')])(before, testCtx())).toBe(before)
+    expect(planNextWeek(['carry-me'], ['drop-me'], sevenBeef)(before, testCtx())).toBe(before)
+  })
+
+  test('saves nothing when a dish to carry over was ticked off in the meantime', () => {
+    expect(planNextWeek(['cooked'], ['drop-me'])(before, testCtx())).toBe(before)
   })
 
   test('saves nothing when the plan breaks the data shapes, as sync could not read it back', () => {
-    const noDays = [group('g1', 0, 'beef'), group('g2', 6, 'pork')]
     const noProtein = [group('g1', 6)]
-    expect(planNextWeek(['carry-me'], ['drop-me'], noDays)(before, testCtx())).toBe(before)
+    const lessThanNone = [group('g1', -1, 'beef'), group('g2', 8, 'pork')]
     expect(planNextWeek(['carry-me'], ['drop-me'], noProtein)(before, testCtx())).toBe(before)
+    expect(planNextWeek([], ['drop-me'], lessThanNone)(before, testCtx())).toBe(before)
 
     const noDate = createPlan({
       id: 'next',
       kind: 'week',
       startDate: '',
-      groups: sixBeef,
+      groups: sevenBeef,
       carryOver: [],
       drop: [],
     })
@@ -523,6 +602,33 @@ describe('createPlan', () => {
   test('what it saves can be read back', () => {
     const after = planNextWeek(['carry-me'], ['drop-me'])(before, testCtx())
     expect(parseDoc(JSON.parse(JSON.stringify(after)))).toEqual({ ok: true, doc: after })
+  })
+
+  test('after a carry-over, the plan that follows is offered the usual counts again', () => {
+    const usual = [
+      group('beef', 1, 'beef'),
+      group('chicken', 1, 'chicken'),
+      group('flex', 5, 'chicken', 'tofu', 'fish'),
+    ]
+    const first = docWith({
+      recipes,
+      plans: [plan('last', 'week', '2027-01-04', { groups: usual })],
+      dishes: [
+        dish('roast', 'last', 'roast', { groupId: 'chicken' }),
+        dish('salmon', 'last', 'salmon', { groupId: 'flex' }),
+        dish('mapo', 'last', 'mapo', { groupId: 'flex' }),
+      ],
+    })
+    const carried = ['roast', 'salmon', 'mapo']
+    const shown = suggestedGroups(first, 'week', '2027-01-11', carried, groupIds())
+    expect(shown.map(({ count }) => count)).toEqual([1, 0, 3])
+
+    const second = planNextWeek(carried, [], shown)(first, testCtx())
+    expect(suggestedGroups(second, 'week', '2027-01-18', [], groupIds())).toEqual([
+      group('g1', 1, 'beef'),
+      group('g2', 1, 'chicken'),
+      group('g3', 5, 'chicken', 'tofu', 'fish'),
+    ])
   })
 })
 
@@ -744,6 +850,11 @@ describe('homePlan', () => {
     expect(homePlan(doc, '2027-02-20')?.id).toBe('this')
   })
 
+  test('with overlapping plans that are all over, is the one that ended last', () => {
+    const doc = docWith({ plans: [plan('month', 'month', '2027-01-01'), lastWeek] })
+    expect(homePlan(doc, '2027-02-20')?.id).toBe('month')
+  })
+
   test('is null when there are no plans, or only removed ones', () => {
     expect(homePlan(docWith({}), '2027-01-13')).toBeNull()
     const removed = docWith({ plans: [plan('gone', 'week', '2027-01-11', { deleted: true })] })
@@ -764,6 +875,7 @@ describe('carrySource', () => {
 
   test('is the plan the new one follows on from, once that plan has started', () => {
     const doc = docWith({ plans: [lastWeek] })
+    expect(carrySource(doc, '2027-01-11', '2027-01-04')?.id).toBe('last')
     expect(carrySource(doc, '2027-01-11', '2027-01-09')?.id).toBe('last')
     expect(carrySource(doc, '2027-01-11', '2027-01-12')?.id).toBe('last')
   })
@@ -781,12 +893,21 @@ describe('carrySource', () => {
 
 describe('removing a plan that has history', () => {
   const doc = docWith({
-    plans: [plan('p', 'week', '2027-01-04'), plan('q', 'week', '2027-01-11')],
-    dishes: [dish('d1', 'p', 'stew', { outcome: cooked }), dish('d2', 'q', 'stew')],
+    plans: [
+      plan('p', 'week', '2027-01-04'),
+      plan('q', 'week', '2027-01-11'),
+      plan('r', 'week', '2027-01-18'),
+    ],
+    dishes: [
+      dish('d1', 'p', 'stew', { outcome: cooked }),
+      dish('d2', 'q', 'stew'),
+      dish('d3', 'r', 'stew', { outcome: leftoversOf('stew') }),
+    ],
   })
 
   test('a plan with a cooked or swapped dish cannot be removed', () => {
     expect(canRemovePlan(doc, 'p')).toBe(false)
+    expect(canRemovePlan(doc, 'r')).toBe(false)
     expect(removePlan('p')(doc, testCtx())).toBe(doc)
   })
 
@@ -806,6 +927,90 @@ describe('removedPlans', () => {
       ],
     })
     expect(ids(removedPlans(doc))).toEqual(['b', 'a'])
+  })
+})
+
+describe('findPlan', () => {
+  const doc = docWith({
+    plans: [plan('p', 'week', '2027-01-04'), plan('gone', 'week', '2027-01-11', { deleted: true })],
+  })
+
+  test('finds a plan by its id, deleted or not', () => {
+    expect(findPlan(doc, 'p')?.id).toBe('p')
+    expect(findPlan(doc, 'gone')?.deleted).toBe(true)
+  })
+
+  test('finds nothing for any other text, such as a word every object knows', () => {
+    expect(findPlan(doc, 'nope')).toBeUndefined()
+    expect(findPlan(doc, 'constructor')).toBeUndefined()
+    expect(findPlan(doc, '__proto__')).toBeUndefined()
+    expect(findPlan(doc, undefined)).toBeUndefined()
+  })
+})
+
+describe('dishesToCarry', () => {
+  const last = plan('last', 'week', '2027-01-04')
+  const doc = docWith({
+    recipes,
+    plans: [last, plan('deleted', 'week', '2027-01-11', { deleted: true })],
+    dishes: [
+      dish('waiting', 'last', 'stew', { groupId: 'g' }),
+      dish('cooked', 'last', 'stew', { groupId: 'g', outcome: cooked }),
+      dish('stranded', 'deleted', 'roast'),
+      dish('stranded-cooked', 'deleted', 'roast', { outcome: cooked }),
+      dish('chosen-there', 'deleted', 'mapo', { groupId: 'g2' }),
+    ],
+  })
+
+  test('lists what the plan never cooked, and what a deleted plan had carried outside its groups', () => {
+    expect(ids(dishesToCarry(doc, last))).toEqual(['waiting', 'stranded'])
+  })
+
+  test('a new plan can take both', () => {
+    const after = planNextWeek(
+      ['waiting', 'stranded'],
+      [],
+      [group('g1', 5, 'beef')],
+    )(doc, testCtx())
+    expect(after.dishes.waiting).toMatchObject({ planId: 'next', groupId: 'g1' })
+    expect(after.dishes.stranded).toMatchObject({ planId: 'next', groupId: null })
+  })
+})
+
+describe('canRestorePlan', () => {
+  const removed = plan('gone', 'week', '2027-01-11', { deleted: true, groups: sixBeef })
+
+  test('is true while the plan still holds the dish it carried outside its groups', () => {
+    const doc = docWith({ plans: [removed], dishes: [dish('carried', 'gone', 'roast')] })
+    expect(canRestorePlan(doc, removed)).toBe(true)
+  })
+
+  test('is false once that dish went back, or into another plan: the days no longer add up', () => {
+    const doc = docWith({ plans: [removed], dishes: [dish('carried', 'last', 'roast')] })
+    expect(canRestorePlan(doc, removed)).toBe(false)
+  })
+})
+
+describe('leftToChoose', () => {
+  const week = plan('p', 'week', '2027-01-04', {
+    groups: [group('beef', 5, 'beef'), group('chicken', 2, 'chicken')],
+  })
+  const inGroup = (id: string, groupId: string) => dish(id, 'p', 'stew', { groupId })
+
+  test('counts the free places in the groups', () => {
+    const doc = docWith({ plans: [week], dishes: [inGroup('a', 'beef'), inGroup('b', 'chicken')] })
+    expect(leftToChoose(doc, week, '2027-01-06')).toBe(5)
+  })
+
+  test('a group that holds too many after a sync does not hide the free places of another', () => {
+    const tooMany = ['a', 'b', 'c'].map((id) => inGroup(id, 'chicken'))
+    expect(leftToChoose(docWith({ plans: [week], dishes: tooMany }), week, '2027-01-06')).toBe(5)
+  })
+
+  test('is 0 once the plan has ended, whatever was moved out of it', () => {
+    const doc = docWith({ plans: [week], dishes: [inGroup('a', 'beef')] })
+    expect(leftToChoose(doc, week, '2027-01-10')).toBe(6)
+    expect(leftToChoose(doc, week, '2027-01-11')).toBe(0)
   })
 })
 

@@ -75,6 +75,7 @@ export function Stepper({
             if (step === 0) return
             // Without this the arrow would also move the cursor to the start or the end.
             event.preventDefault()
+            setEmptied(false)
             if (value + step >= min && value + step <= max) onChange(value + step)
           }}
           className="absolute inset-0 size-full rounded-control bg-transparent text-center opacity-0 focus:opacity-100"

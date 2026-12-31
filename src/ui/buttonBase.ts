@@ -4,7 +4,6 @@ import { cx } from './cx'
 /* What Button, ButtonLink and IconButton share. */
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'ghost-danger'
-export type ButtonSize = 'md' | 'lg'
 
 /** The resting colours of each kind of button. Hover, press and disabled come from `pressable`. */
 export const buttonColours: Record<ButtonVariant, string> = {
@@ -16,17 +15,11 @@ export const buttonColours: Record<ButtonVariant, string> = {
   'ghost-danger': 'text-danger',
 }
 
-const sizes: Record<ButtonSize, string> = {
-  md: 'min-h-11 px-5 py-2 text-base',
-  lg: 'min-h-14 px-7 py-3 text-lg',
-}
-
 /** The classes of a button with a text label. */
-export function buttonClasses(variant: ButtonVariant, size: ButtonSize): string {
+export function buttonClasses(variant: ButtonVariant): string {
   return cx(
-    'pressable inline-flex items-center justify-center gap-2 rounded-full text-center leading-tight font-bold',
+    'pressable inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 py-2 text-center text-base leading-tight font-bold',
     buttonColours[variant],
-    sizes[size],
   )
 }
 

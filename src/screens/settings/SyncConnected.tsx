@@ -2,6 +2,7 @@ import { RefreshCw } from 'lucide-react'
 import { useRef, useState, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { useSync } from '../../app/sync'
+import { reloadToNewestVersion } from '../../app/UpdatePrompt'
 import type { SyncSettings, SyncStatus } from '../../sync/ports'
 import { Button } from '../../ui/Button'
 import { Card } from '../../ui/Card'
@@ -67,7 +68,7 @@ export function SyncConnected({
         Add a new key
       </Button>
     ) : reason === 'newer' ? (
-      <Button onClick={() => window.location.reload()}>Reload</Button>
+      <Button onClick={() => void reloadToNewestVersion()}>Reload</Button>
     ) : undefined
 
   return (

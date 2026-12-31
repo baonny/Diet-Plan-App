@@ -19,7 +19,8 @@ export function SettingsScreen() {
   return (
     <>
       <PageHeader title="Settings" />
-      <ul className="flex flex-col gap-3">
+      {/* The role keeps it a list for VoiceOver, which drops a list without bullets. */}
+      <ul role="list" className="flex flex-col gap-3">
         <li>
           <Link to="/settings/proteins" className="pressable block rounded-card">
             <SettingsRow

@@ -10,7 +10,7 @@ export function daysLeftWords(days: number, left: number): string {
   return `${count(-left, 'day')} too many. Take ${-left} off.`
 }
 
-/** What the main button of the carry-over step will do, in its own words. */
+/** What the carry-over step's button for moving and removing dishes will do, in its own words. */
 export function carryWords(moving: number, leaving: number): string {
   if (leaving === 0) return `Move ${count(moving, 'dish', 'dishes')}`
   if (moving > 0) return `Move ${moving}, remove ${leaving}`
@@ -24,8 +24,14 @@ export function pickedWords(picked: number): string {
 }
 
 /** The quiet line under a group's name on the pick screen, when there is something to say. */
-export function groupHint(free: number, fitting: number, days: number): string | undefined {
-  if (free === 0) return 'Full. Take one off to swap.'
+export function groupHint(
+  free: number,
+  fitting: number,
+  days: number,
+  /** False when every dish in the group is cooked or swapped, so none can be taken off. */
+  canTakeOff: boolean,
+): string | undefined {
+  if (free === 0) return canTakeOff ? 'Full. Take one off to swap.' : 'Full.'
   if (free > 0 && fitting > 0 && fitting < days) {
     return `${count(fitting, 'recipe')} for ${days} days. Repeats are fine.`
   }

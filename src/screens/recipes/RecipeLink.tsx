@@ -9,7 +9,7 @@ export function RecipeLink({ link, host }: { link: string; host: string }) {
         href={link}
         target="_blank"
         rel="noopener noreferrer"
-        className={buttonClasses('secondary', 'md')}
+        className={buttonClasses('secondary')}
       >
         <ExternalLink aria-hidden className="size-5 shrink-0" />
         Open recipe link

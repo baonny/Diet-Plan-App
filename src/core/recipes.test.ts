@@ -328,12 +328,57 @@ describe('parseIngredientLines', () => {
 
   test('only takes a unit that is a whole word from its list', () => {
     expect(
-      parseIngredientLines('1 lemon\n2 garlic bulbs\n1 candy bar\n2 tablespoons soy sauce'),
+      parseIngredientLines('1 lemon\n2 garlic bulbs\n1 candy bar\n2 gallons soy sauce'),
     ).toEqual([
       { name: 'lemon', amount: '1' },
       { name: 'garlic bulbs', amount: '2' },
       { name: 'candy bar', amount: '1' },
-      { name: 'tablespoons soy sauce', amount: '2' },
+      { name: 'gallons soy sauce', amount: '2' },
+    ])
+  })
+
+  test('reads units that are spelled out or end in a full stop', () => {
+    const pasted = [
+      '2 tablespoons soy sauce',
+      '1 teaspoon sugar',
+      '500 grams beef mince',
+      '1 kilogram potatoes',
+      '250 millilitres cream',
+      '1 liter stock',
+      '8 ounces mushrooms',
+      '1 pound carrots',
+      '2 tins chopped tomatoes',
+      '2 pinches salt',
+      '2 bunches coriander',
+      '1 lb. butter',
+      '1/2 tsp. pepper',
+    ]
+    expect(parseIngredientLines(pasted.join('\n'))).toEqual([
+      { name: 'soy sauce', amount: '2 tablespoons' },
+      { name: 'sugar', amount: '1 teaspoon' },
+      { name: 'beef mince', amount: '500 grams' },
+      { name: 'potatoes', amount: '1 kilogram' },
+      { name: 'cream', amount: '250 millilitres' },
+      { name: 'stock', amount: '1 liter' },
+      { name: 'mushrooms', amount: '8 ounces' },
+      { name: 'carrots', amount: '1 pound' },
+      { name: 'chopped tomatoes', amount: '2 tins' },
+      { name: 'salt', amount: '2 pinches' },
+      { name: 'coriander', amount: '2 bunches' },
+      { name: 'butter', amount: '1 lb.' },
+      { name: 'pepper', amount: '1/2 tsp.' },
+    ])
+  })
+
+  test('drops the tick boxes and dashes that recipe sites put in front of a line', () => {
+    expect(
+      parseIngredientLines('▢ 2 eggs\n☐ 1 cup flour\n□ Salt\n– 1 onion\n— Pepper\n▢\n---'),
+    ).toEqual([
+      { name: 'eggs', amount: '2' },
+      { name: 'flour', amount: '1 cup' },
+      { name: 'Salt', amount: '' },
+      { name: 'onion', amount: '1' },
+      { name: 'Pepper', amount: '' },
     ])
   })
 

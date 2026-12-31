@@ -22,7 +22,7 @@ export function suggestedProteins(doc: Doc): string[] {
 }
 
 /** Two names are the same protein when they differ only in capitals, spaces or punctuation. */
-function sameName(a: string, b: string): boolean {
+export function sameName(a: string, b: string): boolean {
   return proteinId(a) === proteinId(b)
 }
 
@@ -38,6 +38,9 @@ function isBlank(name: string): boolean {
   return proteinId(name) === ''
 }
 
+// The check that data read back goes through drops rows under these ids (see parseDoc).
+const DROPPED_IDS = ['prototype', 'constructor']
+
 /**
  * Adds a protein. A removed protein with the same name comes back instead of a second one
  * being made, and a name already in use changes nothing.
@@ -48,17 +51,23 @@ export function addProtein(name: string): Command {
     const removed = Object.values(doc.proteins).find((protein) => sameName(protein.name, name))
     // The id comes from the name so the same protein added on two devices is one row.
     // A renamed protein may still hold that id; then the new protein gets a random one.
-    const id = removed?.id ?? (doc.proteins[proteinId(name)] ? ctx.newId() : proteinId(name))
+    const fromName = proteinId(name)
+    const usable = !Object.hasOwn(doc.proteins, fromName) && !DROPPED_IDS.includes(fromName)
+    const id = removed?.id ?? (usable ? fromName : ctx.newId())
     return putRow(doc, 'proteins', { id, updatedAt: ctx.stamp, deleted: false, name: name.trim() })
   }
 }
 
-/** Changes a protein's name. Its id stays, so recipes and plans keep pointing at it. */
+/**
+ * Changes a protein's name. Its id stays, so recipes and plans keep pointing at it.
+ * A name another protein in use already has changes nothing.
+ */
 export function renameProtein(id: Id, name: string): Command {
   return (doc, ctx) => {
     const protein = doc.proteins[id]
     const typed = name.trim()
     if (protein === undefined || isBlank(typed) || typed === protein.name) return doc
+    if (isProteinNameTaken(doc, typed, id)) return doc
     return putRow(doc, 'proteins', { ...protein, updatedAt: ctx.stamp, name: typed })
   }
 }
@@ -67,6 +76,7 @@ function setRemoved(id: Id, deleted: boolean): Command {
   return (doc, ctx) => {
     const protein = doc.proteins[id]
     if (protein === undefined || protein.deleted === deleted) return doc
+    if (!deleted && isProteinNameTaken(doc, protein.name, id)) return doc
     return putRow(doc, 'proteins', { ...protein, updatedAt: ctx.stamp, deleted })
   }
 }
@@ -76,6 +86,7 @@ export function removeProtein(id: Id): Command {
   return setRemoved(id, true)
 }
 
+/** Brings a removed protein back, unless another protein took its name meanwhile. */
 export function restoreProtein(id: Id): Command {
   return setRemoved(id, false)
 }

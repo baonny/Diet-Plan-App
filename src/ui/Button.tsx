@@ -1,11 +1,10 @@
 import { LoaderCircle, type LucideIcon } from 'lucide-react'
 import { useId, type ComponentProps } from 'react'
-import { buttonClasses, ignorePress, type ButtonSize, type ButtonVariant } from './buttonBase'
+import { buttonClasses, ignorePress, type ButtonVariant } from './buttonBase'
 import { cx } from './cx'
 
 export interface ButtonProps extends Omit<ComponentProps<'button'>, 'disabled'> {
   variant?: ButtonVariant
-  size?: ButtonSize
   /** Shown before the label. */
   icon?: LucideIcon
   /** Swaps the label for a spinner and ignores presses. The button keeps its size. */
@@ -19,7 +18,6 @@ export interface ButtonProps extends Omit<ComponentProps<'button'>, 'disabled'> 
 
 export function Button({
   variant = 'primary',
-  size = 'md',
   icon: Icon,
   loading = false,
   disabled = false,
@@ -44,7 +42,7 @@ export function Button({
         aria-disabled={inactive}
         aria-busy={loading}
         onClick={inactive ? ignorePress : onClick}
-        className={buttonClasses(variant, size)}
+        className={buttonClasses(variant)}
       >
         <span className={cx('inline-flex items-center gap-2', loading && 'opacity-0')}>
           {Icon && <Icon aria-hidden className="size-5 shrink-0" />}

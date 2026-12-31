@@ -109,6 +109,24 @@ describe('dispatch', () => {
     expect(await savedDoc(name)).toBeNull()
   })
 
+  test('changes made here are also told apart from rows that sync or another tab brought in', async () => {
+    const name = freshName()
+    const store = await open({ dbName: name })
+    const otherTab = await open({ dbName: name })
+    const told = vi.fn()
+    store.subscribeOwnChanges(told)
+
+    await store.device.mergeIn(docWith(recipe('curry', 7)))
+    otherTab.dispatch(saveRecipe('soup'))
+    await vi.waitFor(() => expect(recipeIds(store.getDoc())).toEqual(['curry', 'soup']))
+    expect(told).not.toHaveBeenCalled()
+
+    const undo = store.dispatch(saveRecipe('stew'))
+    expect(told).toHaveBeenCalledTimes(1)
+    undo()
+    expect(told).toHaveBeenCalledTimes(2)
+  })
+
   test('a listener that has unsubscribed is no longer told', async () => {
     const store = await open({ dbName: freshName() })
     const told = vi.fn()
@@ -210,6 +228,54 @@ describe('saving', () => {
     store.close()
 
     expect(recipeIds(await savedDoc(name))).toEqual(['stew'])
+  })
+
+  test('a change made while a save is under way is saved too', async () => {
+    const name = freshName()
+    const store = await open({ dbName: name })
+    store.dispatch(saveRecipe('stew'))
+    // One tick later the first save has started and is waiting for the disk.
+    await Promise.resolve()
+    store.dispatch(saveRecipe('curry'))
+    await store.flush()
+    store.close()
+
+    expect(recipeIds(await savedDoc(name))).toEqual(['curry', 'stew'])
+  })
+
+  test('a save that the disk throws out at the last moment is reported and tried again', async () => {
+    const name = freshName()
+    const onSaveError = vi.fn()
+    const store = await open({ dbName: name, onSaveError })
+    // The write itself works, but the disk refuses it before it is confirmed, as a full one does.
+    const put = IDBObjectStore.prototype.put
+    const refused = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+      this: IDBObjectStore,
+      ...args: Parameters<IDBObjectStore['put']>
+    ) {
+      const request = put.apply(this, args)
+      request.addEventListener('success', () => this.transaction.abort())
+      return request
+    })
+
+    store.dispatch(saveRecipe('stew'))
+    await expect(store.flush()).rejects.toThrow()
+    refused.mockRestore()
+    expect(onSaveError).toHaveBeenCalledTimes(1)
+
+    await store.flush()
+    expect(recipeIds(await savedDoc(name))).toEqual(['stew'])
+  })
+
+  test('says so when a later version of the app takes over the saved data', async () => {
+    const name = freshName()
+    const onNewerVersion = vi.fn()
+    await open({ dbName: name, onNewerVersion })
+
+    const later = await openDB(name, 2)
+    later.close()
+
+    expect(onNewerVersion).toHaveBeenCalledTimes(1)
   })
 
   test('two tabs on one database both keep their changes', async () => {

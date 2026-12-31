@@ -3,11 +3,12 @@ import { useParams } from 'react-router'
 import { useDoc } from '../app/store'
 import { useToday } from '../app/today'
 import { groceryList } from '../core/grocery'
-import { homePlan, planLabel, planProgress } from '../core/plans'
-import type { Doc, Plan } from '../core/types'
+import { findPlan, homePlan, planLabel } from '../core/plans'
+import type { Id } from '../core/types'
 import { ButtonLink } from '../ui/ButtonLink'
 import { EmptyState } from '../ui/EmptyState'
 import { PageHeader } from '../ui/PageHeader'
+import { emptyListReason, type EmptyListReason } from './groceries/emptyList'
 import { GroceryLists } from './groceries/GroceryLists'
 import { NoIngredientsNote } from './groceries/NoIngredientsNote'
 import { recipesWithoutIngredients } from './groceries/withoutIngredients'
@@ -17,7 +18,7 @@ export function GroceriesScreen() {
   const doc = useDoc()
   const today = useToday()
   // The Groceries tab shows the plan the home screen shows. A plan's own address shows that plan.
-  const plan = planId === undefined ? homePlan(doc, today) : (doc.plans[planId] ?? null)
+  const plan = planId === undefined ? homePlan(doc, today) : (findPlan(doc, planId) ?? null)
 
   if (plan === null || plan.deleted) {
     return (
@@ -54,7 +55,7 @@ export function GroceriesScreen() {
         back={planId === undefined ? undefined : { to: `/plans/${plan.id}`, label: 'Plan' }}
       />
       {lines.length === 0 ? (
-        <NothingToBuy doc={doc} plan={plan} />
+        <NothingToBuy planId={plan.id} reason={emptyListReason(doc, plan, today)} />
       ) : (
         <GroceryLists planId={plan.id} lines={lines} />
       )}
@@ -63,22 +64,41 @@ export function GroceriesScreen() {
   )
 }
 
-/** What a plan with an empty list shows: every dish is done, or there is nothing to shop for yet. */
-function NothingToBuy({ doc, plan }: { doc: Doc; plan: Plan }) {
-  const { picked, toCook } = planProgress(doc, plan)
+const emptyWords: Record<EmptyListReason, { title: string; text: string; choose: boolean }> = {
+  'no-dishes': {
+    title: 'Nothing to buy yet',
+    text: 'Choose your dishes and the list fills in.',
+    choose: true,
+  },
+  // The note under it names the recipes, each with a link to its form.
+  'no-ingredients': {
+    title: 'No ingredients listed yet',
+    text: 'Add ingredients to your recipes and the list fills in.',
+    choose: false,
+  },
+  'more-to-choose': {
+    title: 'Nothing left to buy',
+    text: 'The dishes you chose so far are done.',
+    choose: true,
+  },
+  'all-done': {
+    title: 'Nothing left to buy',
+    text: 'Every dish of this plan is done.',
+    choose: false,
+  },
+}
 
-  return picked > 0 && toCook === 0 ? (
+/** What a plan with an empty list shows: why it is empty, and the way to more dishes if any. */
+function NothingToBuy({ planId, reason }: { planId: Id; reason: EmptyListReason }) {
+  const { title, text, choose } = emptyWords[reason]
+  return (
     <EmptyState
       icon={ShoppingBasket}
-      title="Nothing left to buy"
-      text="Every dish of this plan is done."
-    />
-  ) : (
-    <EmptyState
-      icon={ShoppingBasket}
-      title="Nothing to buy yet"
-      text="Choose your dishes and the list fills in."
-      action={<ButtonLink to={`/plans/${plan.id}/pick`}>Choose dishes</ButtonLink>}
+      title={title}
+      text={text}
+      action={
+        choose ? <ButtonLink to={`/plans/${planId}/pick`}>Choose dishes</ButtonLink> : undefined
+      }
     />
   )
 }

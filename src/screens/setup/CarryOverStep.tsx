@@ -2,7 +2,7 @@ import { useId, type Ref } from 'react'
 import { useDoc } from '../../app/store'
 import { useToday } from '../../app/today'
 import { formatDay, planDays } from '../../core/dates'
-import { hasEnded, planLabel, planLastDay, uncookedDishes } from '../../core/plans'
+import { dishesToCarry, hasEnded, planLabel, planLastDay } from '../../core/plans'
 import type { Id, IsoDate, Plan, PlanKind } from '../../core/types'
 import { Banner } from '../../ui/Banner'
 import { Button } from '../../ui/Button'
@@ -20,6 +20,12 @@ export interface Carry {
   carryOver: Id[]
   /** These are taken off the old plan. */
   drop: Id[]
+}
+
+/** One of the step's two buttons: its words, and what pressing it decides. */
+interface Choice {
+  label: string
+  carry: Carry
 }
 
 interface CarryOverStepProps {
@@ -51,7 +57,7 @@ export function CarryOverStep({
   const today = useToday()
   const roomId = useId()
 
-  const rows = dishRows(doc, uncookedDishes(doc, from.id))
+  const rows = dishRows(doc, dishesToCarry(doc, from))
   const ids = rows.map(({ dish }) => dish.id)
   const room = planDays(kind, startDate)
   const ended = hasEnded(from, today)
@@ -60,6 +66,19 @@ export function CarryOverStep({
   const moving = ids.filter((id) => ticked.includes(id))
   const leaving = ids.filter((id) => !ticked.includes(id))
   const full = moving.length >= room
+
+  const leave: Choice = {
+    label: ended ? 'Skip: leave them where they are' : 'Leave them where they are',
+    carry: { carryOver: [], drop: [] },
+  }
+  const change: Choice = {
+    label: carryWords(moving.length, leaving.length),
+    carry: { carryOver: moving, drop: leaving },
+  }
+  // While the old plan still runs, its dishes are only moved or removed on purpose: leaving
+  // them alone is the main button until a dish is ticked.
+  const leaveIsMain = !ended && moving.length === 0
+  const [main, other] = leaveIsMain ? [leave, change] : [change, leave]
 
   return (
     <>
@@ -117,17 +136,14 @@ export function CarryOverStep({
             Back
           </Button>
           <Button
-            variant="ghost"
+            variant={other === leave ? 'ghost' : 'ghost-danger'}
             className="flex-1 md:ml-auto md:flex-none"
-            onClick={() => onDecide({ carryOver: [], drop: [] })}
+            onClick={() => onDecide(other.carry)}
           >
-            <span className="text-balance">Skip: leave them where they are</span>
+            <span className="text-balance">{other.label}</span>
           </Button>
-          <Button
-            className="w-full md:w-auto"
-            onClick={() => onDecide({ carryOver: moving, drop: leaving })}
-          >
-            {carryWords(moving.length, leaving.length)}
+          <Button className="w-full md:w-auto" onClick={() => onDecide(main.carry)}>
+            {main.label}
           </Button>
         </div>
       </BottomBar>

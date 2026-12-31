@@ -41,12 +41,24 @@ function checked(saved: unknown): Doc {
   return parsed.doc
 }
 
-/** Opens this device's storage. The name keeps it apart from other sites at the same address. */
-export async function openDb(name: string = APP_ID): Promise<Db> {
+/**
+ * Opens this device's storage. The name keeps it apart from other sites at the same address.
+ * `onNewerVersion` is called when a later version of the app, open in another tab or window,
+ * has to change the storage: this one then lets go of it and can no longer read or save.
+ */
+export async function openDb(
+  name: string = APP_ID,
+  onNewerVersion: () => void = () => {},
+): Promise<Db> {
   const db = await openDB<Schema>(name, 1, {
     upgrade(database) {
       database.createObjectStore('kv')
       database.createObjectStore('photos')
+    },
+    blocking() {
+      // The later version waits for as long as this stays open, and draws nothing meanwhile.
+      db.close()
+      onNewerVersion()
     },
   })
 

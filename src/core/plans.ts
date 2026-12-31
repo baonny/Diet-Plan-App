@@ -1,6 +1,6 @@
 import * as v from 'valibot'
 import { addDays, formatRange, planDays, planEnd } from './dates'
-import { isToCook } from './dishes'
+import { carriedDishes, freeSlots, isToCook } from './dishes'
 import { live, planDishes, putRow } from './doc'
 import {
   PlanSchema,
@@ -51,9 +51,22 @@ export function planLastDay(plan: Plan): IsoDate {
   return planEnd(plan.kind, plan.startDate)
 }
 
-/** The plan's dates, like "4–10 Jan". */
-export function planLabel(plan: Plan): string {
-  return formatRange(plan.startDate, planLastDay(plan))
+/**
+ * The plan's dates, like "4–10 Jan". Given today, a plan with no day in this year also names
+ * its year: "4–10 Jan 2026".
+ */
+export function planLabel(plan: Plan, today?: IsoDate): string {
+  const lastDay = planLastDay(plan)
+  const range = formatRange(plan.startDate, lastDay)
+  if (today === undefined) return range
+  const yearOf = (day: IsoDate) => day.slice(0, 4)
+  const inThisYear = [plan.startDate, lastDay].some((day) => yearOf(day) === yearOf(today))
+  return inThisYear ? range : `${range} ${yearOf(lastDay)}`
+}
+
+/** The plan with this id, deleted or not. The id comes from the address, so it can be any text. */
+export function findPlan(doc: Doc, id: Id | undefined): Plan | undefined {
+  return Object.values(doc.plans).find((plan) => plan.id === id)
 }
 
 // Days are written year-month-day, so they compare correctly as plain text.
@@ -75,22 +88,34 @@ export function currentPlan(doc: Doc, today: IsoDate): Plan | null {
   return plansStartedBy(doc, today).find((plan) => today <= planLastDay(plan)) ?? null
 }
 
+/** Of these plans, the one whose last day is latest. Of several, the first in the list. */
+function lastToEnd(plans: Plan[]): Plan | null {
+  return plans.reduce<Plan | null>(
+    (latest, plan) => (latest === null || planLastDay(plan) > planLastDay(latest) ? plan : latest),
+    null,
+  )
+}
+
 /**
  * The plan the home screen and the grocery tab show: the one in use today, else the next one
  * to start, else the one that ended last.
  */
 export function homePlan(doc: Doc, today: IsoDate): Plan | null {
-  const upcoming = plansNewestFirst(doc).filter((plan) => plan.startDate > today)
-  return currentPlan(doc, today) ?? upcoming.at(-1) ?? plansNewestFirst(doc)[0] ?? null
+  const plans = plansNewestFirst(doc)
+  const upcoming = plans.filter((plan) => plan.startDate > today)
+  return currentPlan(doc, today) ?? upcoming.at(-1) ?? lastToEnd(plans)
 }
 
 export function hasEnded(plan: Plan, today: IsoDate): boolean {
   return planLastDay(plan) < today
 }
 
-/** The latest plan that starts on or before `startDate`: the one a new plan follows on from. */
+/**
+ * The plan a new plan follows on from: of those that start on or before `startDate`, the one
+ * that ends last.
+ */
 export function previousPlan(doc: Doc, startDate: IsoDate): Plan | null {
-  return plansStartedBy(doc, startDate)[0] ?? null
+  return lastToEnd(plansStartedBy(doc, startDate))
 }
 
 /**
@@ -115,21 +140,34 @@ export function uncookedDishes(doc: Doc, planId: Id): Dish[] {
 }
 
 /**
- * Takes one day off the group that allows the protein and the fewest other proteins.
- * A group left without days goes. When no group allows the protein, nothing changes.
+ * What the plan never cooked, plus the dishes a deleted plan had carried over outside its
+ * groups. No plan shows those any more, so the next new plan can take them.
  */
-function takeDayOff(groups: Group[], proteinId: Id): Group[] {
-  const [mostSpecific] = groups
-    .filter((group) => group.proteinIds.includes(proteinId))
-    .toSorted((a, b) => a.proteinIds.length - b.proteinIds.length)
+export function dishesToCarry(doc: Doc, from: Plan): Dish[] {
+  const stranded = live(doc.dishes).filter(
+    (dish) => isToCook(dish) && dish.groupId === null && doc.plans[dish.planId]?.deleted === true,
+  )
+  return [...uncookedDishes(doc, from.id), ...stranded]
+}
+
+/** The group that allows the protein and the fewest other proteins. Of several, the first. */
+function mostSpecific(groups: Group[], proteinId: Id | undefined): Group | undefined {
   return groups
-    .map((group) => (group === mostSpecific ? { ...group, count: group.count - 1 } : group))
-    .filter((group) => group.count > 0)
+    .filter((group) => proteinId !== undefined && group.proteinIds.includes(proteinId))
+    .toSorted((a, b) => a.proteinIds.length - b.proteinIds.length)[0]
+}
+
+/** One day more (or less) for one of the groups. */
+function addDay(groups: Group[], to: Group | undefined, days: 1 | -1): Group[] {
+  return groups.map((group) => (group === to ? { ...group, count: group.count + days } : group))
 }
 
 /**
  * The protein counts a new plan starts with: those of the last plan of the same kind, or of
- * the last plan of any kind, less one day for each dish carried over into the new plan.
+ * the last plan of any kind. Each dish carried over into the new plan takes one day off the
+ * most specific group for its protein that has a day left; createPlan gives that day back when
+ * it puts the dish there. A group can end up with no days, and a dish no group has a day for
+ * changes nothing.
  */
 export function suggestedGroups(
   doc: Doc,
@@ -151,7 +189,20 @@ export function suggestedGroups(
     const recipe = dish && doc.recipes[dish.recipeId]
     return recipe ? [recipe.mainProteinId] : []
   })
-  return carriedProteins.reduce(takeDayOff, groups).map((group) => ({ ...group, id: newId() }))
+  return carriedProteins
+    .reduce(
+      (lowered, proteinId) =>
+        addDay(
+          lowered,
+          mostSpecific(
+            lowered.filter((group) => group.count > 0),
+            proteinId,
+          ),
+          -1,
+        ),
+      groups,
+    )
+    .map((group) => ({ ...group, id: newId() }))
 }
 
 /** Days still to hand out to protein groups. 0 means ready; below 0 means too many. */
@@ -175,9 +226,13 @@ function changeToCook(doc: Doc, ctx: Ctx, dishIds: Id[], change: Partial<Dish>):
 }
 
 /**
- * Saves a new plan. Dishes in `carryOver` move into it, outside any protein group; dishes in
- * `drop` are removed. The screen checks with daysLeft that the counts add up before calling this.
- * A plan that breaks the data shapes (a group with no days or no protein, say) is not saved.
+ * Saves a new plan. Each dish in `carryOver` that still waits to be cooked moves into it, into
+ * the group for its protein, which gets one more day for it. A dish that fits no group stays
+ * outside the groups and uses a day by itself. Dishes in `drop` are removed.
+ *
+ * `groups` may hold groups with no days: one that gets no dish is left out. Nothing is saved
+ * when the days and the moved dishes do not add up to the plan's length, or when the plan
+ * breaks the data shapes (a group with no protein, say).
  */
 export function createPlan(args: {
   id: Id
@@ -187,14 +242,27 @@ export function createPlan(args: {
   carryOver: Id[]
   drop: Id[]
 }): Command {
-  const { id, kind, startDate, groups, carryOver, drop } = args
+  const { id, kind, startDate, carryOver, drop } = args
   return (doc, ctx) => {
+    let { groups } = args
+    let outsideGroups = 0
+    let next = doc
+    for (const dishId of carryOver) {
+      const dish = doc.dishes[dishId]
+      if (dish === undefined || !isToCook(dish)) continue
+      const group = mostSpecific(groups, doc.recipes[dish.recipeId]?.mainProteinId)
+      if (group === undefined) outsideGroups++
+      groups = addDay(groups, group, 1)
+      const moved = { ...dish, planId: id, groupId: group?.id ?? null, updatedAt: ctx.stamp }
+      next = putRow(next, 'dishes', moved)
+    }
+    groups = groups.filter((group) => group.count !== 0)
+
     const plan: Plan = { id, updatedAt: ctx.stamp, deleted: false, kind, startDate, groups }
     // Sync stops for good on data it cannot read back, so such a plan must never get in.
     if (!v.is(PlanSchema, plan)) return doc
-    const planned = putRow(doc, 'plans', plan)
-    const carried = changeToCook(planned, ctx, carryOver, { planId: id, groupId: null })
-    return changeToCook(carried, ctx, drop, { deleted: true })
+    if (daysLeft(kind, startDate, groups, outsideGroups) !== 0) return doc
+    return changeToCook(putRow(next, 'plans', plan), ctx, drop, { deleted: true })
   }
 }
 
@@ -218,6 +286,14 @@ export function removePlan(id: Id): Command {
 
 export function restorePlan(id: Id): Command {
   return setRemoved(id, false)
+}
+
+/**
+ * A removed plan can come back while its days still add up. They no longer do once the dishes
+ * it had carried over outside its groups went back to the old plan or into another one.
+ */
+export function canRestorePlan(doc: Doc, plan: Plan): boolean {
+  return daysLeft(plan.kind, plan.startDate, plan.groups, carriedDishes(doc, plan.id).length) === 0
 }
 
 /** The plans that were removed, latest start date first. */
@@ -253,6 +329,15 @@ export function leftoversNote(doc: Doc, planId: Id): LeftoversNote {
       .filter(({ count }) => count < 0)
       .map(({ proteinId, count }) => ({ proteinId, count: -count })),
   }
+}
+
+/**
+ * How many dishes the plan still wants chosen: the free places in its groups. None once it has
+ * ended, when dishes may have moved on into the next plan.
+ */
+export function leftToChoose(doc: Doc, plan: Plan, today: IsoDate): number {
+  if (hasEnded(plan, today)) return 0
+  return plan.groups.reduce((sum, group) => sum + Math.max(freeSlots(doc, plan.id, group), 0), 0)
 }
 
 /** How far the plan has come: its days, and what became of the dishes picked for it. */

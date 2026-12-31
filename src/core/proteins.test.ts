@@ -148,6 +148,14 @@ describe('addProtein', () => {
     expect(apply(start, addProtein('   '))).toBe(start)
     expect(apply(start, addProtein(' & '))).toBe(start)
   })
+
+  test('a name the data check would drop as an id gets a random id, and is kept', () => {
+    for (const name of ['Prototype', 'Constructor']) {
+      const doc = apply(start, addProtein(name), 7)
+      expect(doc.proteins.unused).toEqual({ id: 'unused', updatedAt: 7, deleted: false, name })
+      expect(parseDoc(JSON.parse(JSON.stringify(doc)))).toEqual({ ok: true, doc })
+    }
+  })
 })
 
 describe('renameProtein', () => {
@@ -173,6 +181,17 @@ describe('renameProtein', () => {
     expect(apply(start, renameProtein('fish', ' Fish '))).toBe(start)
     expect(apply(start, renameProtein('unicorn', 'Horse'))).toBe(start)
   })
+
+  test('the name of another protein in use changes nothing', () => {
+    expect(apply(start, renameProtein('fish', 'Tofu'))).toBe(start)
+    expect(apply(start, renameProtein('fish', ' tofu! '))).toBe(start)
+  })
+
+  test('a protein can be respelled, and can take the name of a removed one', () => {
+    expect(apply(start, renameProtein('fish', 'FISH')).proteins.fish?.name).toBe('FISH')
+    const doc = apply(apply(start, removeProtein('tofu')), renameProtein('fish', 'Tofu'))
+    expect(doc.proteins.fish?.name).toBe('Tofu')
+  })
 })
 
 describe('removeProtein and restoreProtein', () => {
@@ -196,6 +215,14 @@ describe('removeProtein and restoreProtein', () => {
 
     const removed = apply(start, removeProtein('pork'))
     expect(apply(removed, removeProtein('pork'))).toBe(removed)
+  })
+
+  test('a protein whose name was taken meanwhile is not restored', () => {
+    const taken = apply(apply(start, removeProtein('tofu')), renameProtein('fish', 'Tofu'))
+    expect(apply(taken, restoreProtein('tofu'))).toBe(taken)
+
+    const freed = apply(taken, renameProtein('fish', 'Fish'))
+    expect(names(apply(freed, restoreProtein('tofu')))).toContain('Tofu')
   })
 })
 

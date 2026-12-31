@@ -7,6 +7,11 @@ const JSON_ANSWER = 'application/vnd.github+json'
 /** Asks for a file's bytes exactly as they are. Unlike the JSON answer, it has no 1 MB limit. */
 const RAW_ANSWER = 'application/vnd.github.raw+json'
 
+/**
+ * How long a call may take, download included. A connection can go quiet without ever
+ * failing, and a call that never ends would leave sync stuck on "syncing".
+ */
+const TIME_LIMIT_MS = 30_000
 /** How long a photo upload waits before its one retry. */
 const RETRY_WAIT_MS = 1_000
 
@@ -126,6 +131,7 @@ function repository({ owner, repo, token }: SyncSettings, fetchFn: typeof fetch)
         method,
         // GitHub lets browsers reuse an answer for 60 seconds, which would hide a write just made.
         cache: 'no-store',
+        signal: AbortSignal.timeout(TIME_LIMIT_MS),
         headers: {
           Authorization: `Bearer ${token}`,
           Accept: accept,
@@ -135,6 +141,7 @@ function repository({ owner, repo, token }: SyncSettings, fetchFn: typeof fetch)
         body: body && JSON.stringify(body),
       })
     } catch {
+      // Running out of time counts as offline too: sync tries again later by itself.
       throw fail('offline')
     }
   }

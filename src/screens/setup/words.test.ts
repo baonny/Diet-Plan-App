@@ -65,19 +65,23 @@ describe('pickedWords', () => {
 
 describe('groupHint', () => {
   test('says a full group is full, however many recipes fit', () => {
-    expect(groupHint(0, 5, 2)).toBe('Full. Take one off to swap.')
-    expect(groupHint(0, 0, 2)).toBe('Full. Take one off to swap.')
+    expect(groupHint(0, 5, 2, true)).toBe('Full. Take one off to swap.')
+    expect(groupHint(0, 0, 2, true)).toBe('Full. Take one off to swap.')
+  })
+
+  test('does not offer a swap when every dish in the full group is done', () => {
+    expect(groupHint(0, 5, 2, false)).toBe('Full.')
   })
 
   test('says repeats are fine when fewer recipes fit than the group has days', () => {
-    expect(groupHint(3, 2, 5)).toBe('2 recipes for 5 days. Repeats are fine.')
-    expect(groupHint(1, 1, 2)).toBe('1 recipe for 2 days. Repeats are fine.')
+    expect(groupHint(3, 2, 5, true)).toBe('2 recipes for 5 days. Repeats are fine.')
+    expect(groupHint(1, 1, 2, false)).toBe('1 recipe for 2 days. Repeats are fine.')
   })
 
   test('says nothing when there are recipes enough, none at all, or too many dishes', () => {
-    expect(groupHint(2, 5, 5)).toBeUndefined()
-    expect(groupHint(2, 0, 5)).toBeUndefined()
-    expect(groupHint(-1, 2, 5)).toBeUndefined()
+    expect(groupHint(2, 5, 5, true)).toBeUndefined()
+    expect(groupHint(2, 0, 5, false)).toBeUndefined()
+    expect(groupHint(-1, 2, 5, true)).toBeUndefined()
   })
 })
 

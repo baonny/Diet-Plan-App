@@ -45,6 +45,26 @@ describe('parseDoc', () => {
     expect(parseDoc({ ...emptyDoc(), schemaVersion: 2 })).toEqual({ ok: false, reason: 'newer' })
   })
 
+  test('rejects a row with a field this version does not know, so it is never saved without it', () => {
+    const recipe = {
+      id: 'a',
+      updatedAt: 1,
+      deleted: false,
+      name: 'Stew',
+      mainProteinId: 'beef',
+      otherProteinIds: [],
+      ingredients: [],
+      steps: [],
+      link: null,
+      photoId: null,
+    }
+    const known = { ...emptyDoc(), recipes: { a: recipe } }
+    expect(parseDoc(known).ok).toBe(true)
+    const unknown = { ...emptyDoc(), recipes: { a: { ...recipe, servings: 4 } } }
+    expect(parseDoc(unknown)).toEqual({ ok: false, reason: 'invalid' })
+    expect(parseDoc({ ...emptyDoc(), settings: {} })).toEqual({ ok: false, reason: 'invalid' })
+  })
+
   test('rejects rows with the wrong shape', () => {
     const broken = { ...emptyDoc(), recipes: { a: { id: 'a', name: 'Stew' } } }
     expect(parseDoc(broken)).toEqual({ ok: false, reason: 'invalid' })

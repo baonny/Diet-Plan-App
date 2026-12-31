@@ -1,6 +1,5 @@
 import { useParams } from 'react-router'
 import { useDoc } from '../app/store'
-import { activeProteins } from '../core/proteins'
 import type { Recipe } from '../core/types'
 import { BottomBar } from '../ui/BottomBar'
 import { Button } from '../ui/Button'
@@ -12,7 +11,7 @@ import { IngredientsField } from './recipes/IngredientsField'
 import { PhotoField } from './recipes/PhotoField'
 import { AlsoContainsField, MainProteinField } from './recipes/ProteinFields'
 import { RecipeNotFound } from './recipes/RecipeNotFound'
-import { findRecipe } from './recipes/selectors'
+import { findRecipe, proteinChoices } from './recipes/selectors'
 import { useRecipeForm } from './recipes/useRecipeForm'
 
 /** Adds a recipe, or changes the one named in the address. */
@@ -27,10 +26,9 @@ export function RecipeFormScreen() {
 function RecipeForm({ recipe }: { recipe: Recipe | undefined }) {
   const doc = useDoc()
   const { draft, set, errors, fields, photo, ...form } = useRecipeForm(recipe)
-  const proteins = activeProteins(doc)
-  // A recipe keeps its main protein when that is removed, so it is still offered here.
-  const savedMain = recipe === undefined ? undefined : doc.proteins[recipe.mainProteinId]
-  const mainChoices = savedMain?.deleted ? [...proteins, savedMain] : proteins
+  // A recipe keeps its proteins when they are removed, so those are still offered here.
+  const mainChoices = proteinChoices(doc, recipe === undefined ? [] : [recipe.mainProteinId])
+  const otherChoices = proteinChoices(doc, recipe?.otherProteinIds ?? [])
 
   return (
     <>
@@ -61,7 +59,7 @@ function RecipeForm({ recipe }: { recipe: Recipe | undefined }) {
           onChange={(mainProteinId) => set({ mainProteinId })}
         />
         <AlsoContainsField
-          choices={proteins.filter((protein) => protein.id !== draft.mainProteinId)}
+          choices={otherChoices.filter((protein) => protein.id !== draft.mainProteinId)}
           value={draft.otherProteinIds}
           onChange={(otherProteinIds) => set({ otherProteinIds })}
         />

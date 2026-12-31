@@ -5,7 +5,10 @@ import { Chip } from '../../ui/Chip'
 import { Section } from '../../ui/Section'
 import { dishRows } from './dishRows'
 
-/** The dishes a plan took over from the plan before it. They are listed, not chosen here. */
+/**
+ * The dishes a plan took over from the plan before it that fit none of its protein groups.
+ * They are listed, not chosen here.
+ */
 export function CarriedOver({ dishes }: { dishes: Dish[] }) {
   const doc = useDoc()
 
