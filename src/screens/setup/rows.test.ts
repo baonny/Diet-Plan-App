@@ -1,0 +1,119 @@
+import { describe, expect, test } from 'vitest'
+import { emptyDoc, putRow } from '../../core/doc'
+import { removeProtein } from '../../core/proteins'
+import type { Doc, Group } from '../../core/types'
+import { isEitherOr, sameProteins, startingRows } from './rows'
+
+/** Hands out "row-1", "row-2" ... so the ids in the results can be told apart. */
+function rowIds() {
+  let next = 1
+  return () => `row-${next++}`
+}
+
+const group = (id: string, proteinIds: string[], count: number): Group => ({
+  id,
+  proteinIds,
+  count,
+})
+
+/** The starter proteins without the ones named, as if the user had removed them. */
+function docWithout(...removed: string[]): Doc {
+  return removed.reduce(
+    (doc, id) => removeProtein(id)(doc, { stamp: 1, today: '2027-01-04', newId: rowIds() }),
+    emptyDoc(),
+  )
+}
+
+describe('sameProteins', () => {
+  test('is true for the same proteins in any order', () => {
+    expect(sameProteins(['chicken', 'tofu'], ['tofu', 'chicken'])).toBe(true)
+    expect(sameProteins(['beef'], ['beef'])).toBe(true)
+  })
+
+  test('is false when one list has a protein the other lacks', () => {
+    expect(sameProteins(['chicken', 'tofu'], ['chicken', 'fish'])).toBe(false)
+    expect(sameProteins(['chicken', 'tofu'], ['chicken'])).toBe(false)
+    expect(sameProteins(['chicken'], ['chicken', 'tofu'])).toBe(false)
+  })
+})
+
+describe('isEitherOr', () => {
+  test('is true for a group of two or more proteins', () => {
+    expect(isEitherOr(group('a', ['chicken', 'tofu'], 2))).toBe(true)
+    expect(isEitherOr(group('b', ['chicken'], 2))).toBe(false)
+  })
+})
+
+describe('startingRows', () => {
+  test('with nothing suggested, every protein in use gets a row without days, A to Z', () => {
+    expect(startingRows(emptyDoc(), [], rowIds())).toEqual([
+      group('row-1', ['beef'], 0),
+      group('row-2', ['chicken'], 0),
+      group('row-3', ['fish'], 0),
+      group('row-4', ['pork'], 0),
+      group('row-5', ['tofu'], 0),
+    ])
+  })
+
+  test('a suggested one-protein group sets the days of that protein', () => {
+    const rows = startingRows(emptyDoc(), [group('s1', ['chicken'], 3)], rowIds())
+    expect(rows.map((row) => [row.proteinIds[0], row.count])).toEqual([
+      ['beef', 0],
+      ['chicken', 3],
+      ['fish', 0],
+      ['pork', 0],
+      ['tofu', 0],
+    ])
+  })
+
+  test('suggested either-or groups come after the proteins, as they were suggested', () => {
+    const suggested = [group('s1', ['tofu', 'fish'], 2), group('s2', ['beef'], 1)]
+    const rows = startingRows(emptyDoc(), suggested, rowIds())
+    expect(rows).toHaveLength(6)
+    expect(rows[0]).toEqual(group('row-1', ['beef'], 1))
+    expect(rows[5]).toEqual(group('s1', ['tofu', 'fish'], 2))
+  })
+
+  test('a removed protein has no row', () => {
+    const rows = startingRows(docWithout('pork', 'tofu'), [], rowIds())
+    expect(rows.map((row) => row.proteinIds[0])).toEqual(['beef', 'chicken', 'fish'])
+  })
+
+  test('a protein added by the user has a row', () => {
+    const doc = putRow(emptyDoc(), 'proteins', {
+      id: 'eggs',
+      updatedAt: 1,
+      deleted: false,
+      name: 'Eggs',
+    })
+    const rows = startingRows(doc, [], rowIds())
+    expect(rows.map((row) => row.proteinIds[0])).toContain('eggs')
+  })
+
+  test('one-protein groups for the same protein are added up in its row', () => {
+    const suggested = [group('s1', ['chicken'], 2), group('s2', ['chicken'], 3)]
+    const rows = startingRows(emptyDoc(), suggested, rowIds())
+    expect(rows.find((row) => row.proteinIds[0] === 'chicken')?.count).toBe(5)
+    expect(rows).toHaveLength(5)
+  })
+
+  test('either-or groups with the same proteins become one row with all their days', () => {
+    const suggested = [
+      group('s1', ['chicken', 'fish'], 2),
+      group('s2', ['fish', 'chicken'], 1),
+      group('s3', ['chicken', 'tofu'], 4),
+    ]
+    const rows = startingRows(emptyDoc(), suggested, rowIds())
+    expect(rows.filter(isEitherOr)).toEqual([
+      group('s1', ['chicken', 'fish'], 3),
+      group('s3', ['chicken', 'tofu'], 4),
+    ])
+  })
+
+  test('leaves the suggestion it was given alone', () => {
+    const suggested = [group('s1', ['chicken', 'fish'], 2), group('s2', ['fish', 'chicken'], 1)]
+    const copy = structuredClone(suggested)
+    startingRows(emptyDoc(), suggested, rowIds())
+    expect(suggested).toEqual(copy)
+  })
+})

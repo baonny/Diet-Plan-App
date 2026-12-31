@@ -1,6 +1,9 @@
 import { BookOpen, CalendarDays, Settings, ShoppingBasket } from 'lucide-react'
 import { useRef } from 'react'
 import { Link, Outlet, ScrollRestoration, useLocation } from 'react-router'
+import { SyncStatusIcon } from '../screens/settings/SyncStatusIcon'
+import { isPaused, statusLook } from '../screens/settings/syncStatus'
+import { useSyncStatus } from './sync'
 
 const tabs = [
   { to: '/', label: 'Plan', icon: CalendarDays },
@@ -27,6 +30,9 @@ export function AppShell() {
   const { pathname } = useLocation()
   const main = useRef<HTMLElement>(null)
   const currentTab = tabOf(pathname)
+  const syncStatus = useSyncStatus()
+  // While sync is paused, the tab that leads to its fix carries a dot.
+  const dottedTab = isPaused(syncStatus) ? '/settings' : undefined
 
   return (
     <>
@@ -41,7 +47,7 @@ export function AppShell() {
 
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] lg:inset-y-0 lg:right-auto lg:w-rail lg:border-t-0 lg:border-r lg:p-4"
+        className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] lg:inset-y-0 lg:right-auto lg:flex lg:w-rail lg:flex-col lg:border-t-0 lg:border-r lg:p-4"
       >
         <p className="mb-6 hidden items-center gap-3 px-2 text-xl font-extrabold lg:flex">
           <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="size-10" />
@@ -54,16 +60,35 @@ export function AppShell() {
               <Link
                 to={to}
                 aria-current={to === currentTab ? 'page' : undefined}
+                aria-label={to === dottedTab ? `${label}, sync needs attention` : undefined}
                 className="group/tab pressable flex h-full flex-col items-center justify-center gap-0.5 text-xs font-bold text-ink-muted -outline-offset-2 aria-[current=page]:font-extrabold aria-[current=page]:text-ink lg:h-12 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-full lg:px-2 lg:text-base lg:outline-offset-2 lg:aria-[current=page]:bg-primary-soft"
               >
-                <span className="flex h-8 w-16 items-center justify-center rounded-full group-aria-[current=page]/tab:bg-primary group-aria-[current=page]/tab:text-on-primary lg:w-12">
+                <span className="relative flex h-8 w-16 items-center justify-center rounded-full group-aria-[current=page]/tab:bg-primary group-aria-[current=page]/tab:text-on-primary lg:w-12">
                   <Icon aria-hidden className="size-6" />
+                  {to === dottedTab && (
+                    // On the icon's top right corner, ringed so it also shows on the filled pill.
+                    <span
+                      aria-hidden
+                      className="absolute top-0 left-1/2 ml-1.5 size-2.5 rounded-full bg-danger ring-2 ring-surface"
+                    />
+                  )}
                 </span>
                 {label}
               </Link>
             </li>
           ))}
         </ul>
+        {/* How sync is doing, at the foot of the rail. Phones have no room for it in the bar. */}
+        <Link
+          to="/settings/sync"
+          className="pressable mt-auto hidden h-12 items-center gap-3 rounded-full px-2 text-xs font-bold text-ink-muted lg:flex"
+        >
+          <span className="flex w-12 shrink-0 justify-center">
+            <SyncStatusIcon status={syncStatus} className="size-5" />
+          </span>
+          <span className="sr-only">Sync: </span>
+          {statusLook(syncStatus).words}
+        </Link>
       </nav>
 
       <div className="pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[calc(var(--spacing-tab-bar)+env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] lg:pb-0 lg:pl-rail">
