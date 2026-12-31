@@ -2,7 +2,7 @@ import { useId, type Ref } from 'react'
 import { useDoc } from '../../app/store'
 import { useToday } from '../../app/today'
 import { formatDay, planDays } from '../../core/dates'
-import { dishesToCarry, hasEnded, planLabel, planLastDay } from '../../core/plans'
+import { uncookedDishes, hasEnded, planLabel, planLastDay } from '../../core/plans'
 import type { Id, IsoDate, Plan, PlanKind } from '../../core/types'
 import { Banner } from '../../ui/Banner'
 import { Button } from '../../ui/Button'
@@ -57,7 +57,7 @@ export function CarryOverStep({
   const today = useToday()
   const roomId = useId()
 
-  const rows = dishRows(doc, dishesToCarry(doc, from))
+  const rows = dishRows(doc, uncookedDishes(doc, from.id))
   const ids = rows.map(({ dish }) => dish.id)
   const room = planDays(kind, startDate)
   const ended = hasEnded(from, today)

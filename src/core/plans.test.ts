@@ -8,7 +8,6 @@ import {
   currentPlan,
   daysLeft,
   defaultStartDate,
-  dishesToCarry,
   findPlan,
   groupLabel,
   hasEnded,
@@ -502,6 +501,10 @@ describe('createPlan', () => {
       ...before.dishes['carry-me'],
       planId: 'next',
       groupId: 'g1',
+      carriedFrom: {
+        planId: before.dishes['carry-me']?.planId,
+        groupId: before.dishes['carry-me']?.groupId,
+      },
       updatedAt: 99,
     })
     expect(after.plans.next?.groups).toEqual(sevenBeef)
@@ -948,32 +951,32 @@ describe('findPlan', () => {
   })
 })
 
-describe('dishesToCarry', () => {
-  const last = plan('last', 'week', '2027-01-04')
+describe('deleting a plan that carried dishes over', () => {
   const doc = docWith({
     recipes,
-    plans: [last, plan('deleted', 'week', '2027-01-11', { deleted: true })],
+    plans: [plan('last', 'week', '2027-01-04')],
     dishes: [
       dish('waiting', 'last', 'stew', { groupId: 'g' }),
-      dish('cooked', 'last', 'stew', { groupId: 'g', outcome: cooked }),
-      dish('stranded', 'deleted', 'roast'),
-      dish('stranded-cooked', 'deleted', 'roast', { outcome: cooked }),
-      dish('chosen-there', 'deleted', 'mapo', { groupId: 'g2' }),
+      dish('odd', 'last', 'roast', { groupId: 'g' }),
     ],
   })
+  const carried = planNextWeek(['waiting', 'odd'], [], [group('g1', 5, 'beef')])(doc, testCtx())
 
-  test('lists what the plan never cooked, and what a deleted plan had carried outside its groups', () => {
-    expect(ids(dishesToCarry(doc, last))).toEqual(['waiting', 'stranded'])
+  test('a carried dish remembers where it came from', () => {
+    expect(carried.dishes.waiting).toMatchObject({
+      planId: 'next',
+      groupId: 'g1',
+      carriedFrom: { planId: 'last', groupId: 'g' },
+    })
   })
 
-  test('a new plan can take both', () => {
-    const after = planNextWeek(
-      ['waiting', 'stranded'],
-      [],
-      [group('g1', 5, 'beef')],
-    )(doc, testCtx())
-    expect(after.dishes.waiting).toMatchObject({ planId: 'next', groupId: 'g1' })
-    expect(after.dishes.stranded).toMatchObject({ planId: 'next', groupId: null })
+  test('deleting the new plan gives the carried dishes back, in and outside its groups', () => {
+    const after = removePlan('next')(carried, testCtx())
+    expect(after.plans.next?.deleted).toBe(true)
+    expect(after.dishes.waiting).toMatchObject({ planId: 'last', groupId: 'g' })
+    expect(after.dishes.odd).toMatchObject({ planId: 'last', groupId: 'g' })
+    expect(after.dishes.waiting).not.toHaveProperty('carriedFrom')
+    expect(parseDoc(after).ok).toBe(true)
   })
 })
 

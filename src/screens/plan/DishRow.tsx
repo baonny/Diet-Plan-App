@@ -67,7 +67,7 @@ export function DishRow({
           {toCook ? (
             <>
               {recipe !== undefined && <Chip>{proteinName(doc, recipe.mainProteinId)}</Chip>}
-              {dish.groupId === null && <Chip tone="muted">Carried over</Chip>}
+              {dish.carriedFrom !== undefined && <Chip tone="muted">Carried over</Chip>}
               {recipe?.deleted && '(recipe removed)'}
             </>
           ) : (

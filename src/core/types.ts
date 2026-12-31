@@ -80,6 +80,8 @@ export const DishSchema = v.strictObject({
   groupId: v.nullable(id),
   /** null while the dish is still to cook. */
   outcome: v.nullable(OutcomeSchema),
+  /** Where a carried-over dish came from, so it can go back there if its new plan is deleted. */
+  carriedFrom: v.optional(v.strictObject({ planId: id, groupId: v.nullable(id) })),
 })
 export type Dish = v.InferOutput<typeof DishSchema>
 

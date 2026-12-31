@@ -6,7 +6,7 @@ import {
   carrySource,
   createPlan,
   defaultStartDate,
-  dishesToCarry,
+  uncookedDishes,
   suggestedGroups,
 } from '../core/plans'
 import type { Group, Id, IsoDate, PlanKind } from '../core/types'
@@ -55,7 +55,7 @@ export function NewPlanScreen() {
 
   // The carry-over step is only there when the plan before left dishes behind.
   const from = canStartOn(startDate) ? carrySource(doc, startDate, today) : null
-  const toCarry = from === null ? [] : dishesToCarry(doc, from)
+  const toCarry = from === null ? [] : uncookedDishes(doc, from.id)
   const hasCarryStep = toCarry.length > 0
   const steps: Step[] = hasCarryStep ? ['dates', 'carry', 'proteins'] : ['dates', 'proteins']
   // A dish that was cooked or removed since it was chosen (on the other device, say) stays out.

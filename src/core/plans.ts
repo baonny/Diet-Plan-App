@@ -139,17 +139,6 @@ export function uncookedDishes(doc: Doc, planId: Id): Dish[] {
   return planDishes(doc, planId).filter(isToCook)
 }
 
-/**
- * What the plan never cooked, plus the dishes a deleted plan had carried over outside its
- * groups. No plan shows those any more, so the next new plan can take them.
- */
-export function dishesToCarry(doc: Doc, from: Plan): Dish[] {
-  const stranded = live(doc.dishes).filter(
-    (dish) => isToCook(dish) && dish.groupId === null && doc.plans[dish.planId]?.deleted === true,
-  )
-  return [...uncookedDishes(doc, from.id), ...stranded]
-}
-
 /** The group that allows the protein and the fewest other proteins. Of several, the first. */
 function mostSpecific(groups: Group[], proteinId: Id | undefined): Group | undefined {
   return groups
@@ -253,7 +242,13 @@ export function createPlan(args: {
       const group = mostSpecific(groups, doc.recipes[dish.recipeId]?.mainProteinId)
       if (group === undefined) outsideGroups++
       groups = addDay(groups, group, 1)
-      const moved = { ...dish, planId: id, groupId: group?.id ?? null, updatedAt: ctx.stamp }
+      const moved: Dish = {
+        ...dish,
+        planId: id,
+        groupId: group?.id ?? null,
+        carriedFrom: { planId: dish.planId, groupId: dish.groupId },
+        updatedAt: ctx.stamp,
+      }
       next = putRow(next, 'dishes', moved)
     }
     groups = groups.filter((group) => group.count !== 0)
@@ -279,9 +274,22 @@ export function canRemovePlan(doc: Doc, planId: Id): boolean {
   return planDishes(doc, planId).every(isToCook)
 }
 
-/** Hides the plan. Its dishes are kept, so restorePlan brings everything back. */
+/**
+ * Hides the plan. The dishes it had carried over go back to where they came from; its own
+ * dishes are kept, so restorePlan brings those back with it.
+ */
 export function removePlan(id: Id): Command {
-  return (doc, ctx) => (canRemovePlan(doc, id) ? setRemoved(id, true)(doc, ctx) : doc)
+  return (doc, ctx) => {
+    if (!canRemovePlan(doc, id)) return doc
+    return planDishes(doc, id).reduce(
+      (next, dish) => {
+        if (dish.carriedFrom === undefined) return next
+        const { carriedFrom, ...rest } = dish
+        return putRow(next, 'dishes', { ...rest, ...carriedFrom, updatedAt: ctx.stamp })
+      },
+      setRemoved(id, true)(doc, ctx),
+    )
+  }
 }
 
 export function restorePlan(id: Id): Command {

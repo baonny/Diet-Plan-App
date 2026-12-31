@@ -1,4 +1,4 @@
-import { CalendarX, ShoppingBasket } from 'lucide-react'
+import { ShoppingBasket } from 'lucide-react'
 import { useParams } from 'react-router'
 import { useDoc } from '../app/store'
 import { useToday } from '../app/today'
@@ -12,6 +12,7 @@ import { emptyListReason, type EmptyListReason } from './groceries/emptyList'
 import { GroceryLists } from './groceries/GroceryLists'
 import { NoIngredientsNote } from './groceries/NoIngredientsNote'
 import { recipesWithoutIngredients } from './groceries/withoutIngredients'
+import { PlanNotFound } from './plan/PlanNotFound'
 
 export function GroceriesScreen() {
   const { planId } = useParams()
@@ -20,28 +21,21 @@ export function GroceriesScreen() {
   // The Groceries tab shows the plan the home screen shows. A plan's own address shows that plan.
   const plan = planId === undefined ? homePlan(doc, today) : (findPlan(doc, planId) ?? null)
 
-  if (plan === null || plan.deleted) {
+  if (plan === null && planId === undefined) {
     return (
       <>
         <PageHeader title="Groceries" />
-        {planId === undefined ? (
-          <EmptyState
-            icon={ShoppingBasket}
-            title="No plan yet"
-            text="Your grocery list builds itself from the dishes you choose."
-            action={<ButtonLink to="/plans/new">Make a plan</ButtonLink>}
-          />
-        ) : (
-          <EmptyState
-            icon={CalendarX}
-            title="Plan not found"
-            text="This plan may have been removed, or it has not reached this device yet."
-            action={<ButtonLink to="/plans">See all plans</ButtonLink>}
-          />
-        )}
+        <EmptyState
+          icon={ShoppingBasket}
+          title="No plan yet"
+          text="Your grocery list builds itself from the dishes you choose."
+          action={<ButtonLink to="/plans/new">Make a plan</ButtonLink>}
+        />
       </>
     )
   }
+  if (plan === null || plan.deleted)
+    return <PlanNotFound title="Groceries" plan={plan ?? undefined} />
 
   const lines = groceryList(doc, plan.id)
   const toBuy = lines.filter((line) => !line.ticked).length
