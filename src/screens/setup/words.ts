@@ -49,3 +49,9 @@ export function surpriseOffWords(free: number, fitting: number): string | undefi
   if (free <= 0) return 'This group is full.'
   return fitting === 0 ? 'No recipes to pick from yet.' : undefined
 }
+
+/** Why "Surprise me for everything" cannot run, or undefined when it can. */
+export function surpriseAllOffWords(free: number, canFill: boolean): string | undefined {
+  if (free <= 0) return 'Every day has a dish.'
+  return canFill ? undefined : 'No recipes to pick from yet.'
+}

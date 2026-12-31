@@ -9,9 +9,31 @@ import { ChoiceChip } from '../../ui/ChoiceChip'
 import { Sheet } from '../../ui/Sheet'
 import { sameProteins } from './rows'
 
-interface AddEitherOrGroupProps {
-  /** The button itself, so the step can send the focus to it. */
-  buttonRef: Ref<HTMLButtonElement>
+interface AddGroupButtonProps {
+  /** The button itself, so the focus can be sent to it. */
+  ref: Ref<HTMLButtonElement>
+  onClick: () => void
+}
+
+/** The button that starts an either-or group. Off while there are too few proteins for one. */
+export function AddGroupButton({ ref, onClick }: AddGroupButtonProps) {
+  const doc = useDoc()
+  return (
+    <Button
+      ref={ref}
+      variant="secondary"
+      icon={Plus}
+      className="self-start"
+      disabled={activeProteins(doc).length < 2}
+      disabledReason="This needs two proteins or more."
+      onClick={onClick}
+    >
+      Add an either-or group
+    </Button>
+  )
+}
+
+interface EitherOrPickerProps {
   /** The either-or groups the plan has so far. */
   taken: Group[]
   /** How many days a new group starts with. */
@@ -19,11 +41,9 @@ interface AddEitherOrGroupProps {
   onAdd: (group: Group) => void
 }
 
-/** The button that adds an either-or group, and the sheet that puts the group together. */
-export function AddEitherOrGroup({ buttonRef, taken, days, onAdd }: AddEitherOrGroupProps) {
+/** Puts an either-or group together: the proteins to pick from, and the button that adds it. */
+export function EitherOrPicker({ taken, days, onAdd }: EitherOrPickerProps) {
   const doc = useDoc()
-  const proteins = activeProteins(doc)
-  const [open, setOpen] = useState(false)
   // In the order they were picked, which is the order the group names them in.
   const [picked, setPicked] = useState<Id[]>([])
 
@@ -33,70 +53,74 @@ export function AddEitherOrGroup({ buttonRef, taken, days, onAdd }: AddEitherOrG
     problem = 'You already have this group.'
   }
 
-  // The sheet still shows these picks while it slides away, and starts empty the next time.
-  function close() {
-    setOpen(false)
-    setPicked([])
-  }
+  return (
+    <div className="flex flex-col gap-4">
+      <fieldset data-autofocus tabIndex={-1} className="outline-none">
+        <legend className="text-ink-muted">
+          Pick two or more proteins. Any of them can fill these days.
+        </legend>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {activeProteins(doc).map(({ id, name }) => (
+            <ChoiceChip
+              key={id}
+              type="checkbox"
+              checked={picked.includes(id)}
+              onChange={(checked) =>
+                setPicked(checked ? [...picked, id] : picked.filter((other) => other !== id))
+              }
+            >
+              {name}
+            </ChoiceChip>
+          ))}
+        </div>
+      </fieldset>
+      <p role="status" className="font-bold">
+        {picked.length === 0
+          ? 'No proteins picked yet'
+          : groupLabel(doc, { id: '', proteinIds: picked, count: days })}
+      </p>
+      <Button
+        className="w-full"
+        disabled={problem !== undefined}
+        disabledReason={problem}
+        onClick={() => onAdd({ id: crypto.randomUUID(), proteinIds: picked, count: days })}
+      >
+        Add group
+      </Button>
+    </div>
+  )
+}
 
-  function add() {
-    onAdd({ id: crypto.randomUUID(), proteinIds: picked, count: days })
-    close()
-  }
+interface AddEitherOrGroupProps extends EitherOrPickerProps {
+  /** The button itself, so the step can send the focus to it. */
+  buttonRef: Ref<HTMLButtonElement>
+}
+
+/** The button that adds an either-or group, and the sheet that puts the group together. */
+export function AddEitherOrGroup({ buttonRef, taken, days, onAdd }: AddEitherOrGroupProps) {
+  const [open, setOpen] = useState(false)
+  // Counts the times the sheet was opened: each time it starts with nothing picked.
+  const [opened, setOpened] = useState(0)
 
   return (
     <>
-      <Button
+      <AddGroupButton
         ref={buttonRef}
-        variant="secondary"
-        icon={Plus}
-        className="self-start"
-        disabled={proteins.length < 2}
-        disabledReason="This needs two proteins or more."
-        onClick={() => setOpen(true)}
-      >
-        Add an either-or group
-      </Button>
-
-      <Sheet
-        open={open}
-        onClose={close}
-        title="Either-or group"
-        footer={
-          <Button
-            className="w-full"
-            disabled={problem !== undefined}
-            disabledReason={problem}
-            onClick={add}
-          >
-            Add group
-          </Button>
-        }
-      >
-        <fieldset data-autofocus tabIndex={-1} className="outline-none">
-          <legend className="text-ink-muted">
-            Pick two or more proteins. Any of them can fill these days.
-          </legend>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {proteins.map(({ id, name }) => (
-              <ChoiceChip
-                key={id}
-                type="checkbox"
-                checked={picked.includes(id)}
-                onChange={(checked) =>
-                  setPicked(checked ? [...picked, id] : picked.filter((other) => other !== id))
-                }
-              >
-                {name}
-              </ChoiceChip>
-            ))}
-          </div>
-        </fieldset>
-        <p role="status" className="mt-4 font-bold">
-          {picked.length === 0
-            ? 'No proteins picked yet'
-            : groupLabel(doc, { id: '', proteinIds: picked, count: days })}
-        </p>
+        onClick={() => {
+          setOpened(opened + 1)
+          setOpen(true)
+        }}
+      />
+      <Sheet open={open} onClose={() => setOpen(false)} title="Either-or group">
+        <EitherOrPicker
+          key={opened}
+          taken={taken}
+          days={days}
+          onAdd={(group) => {
+            onAdd(group)
+            setOpen(false)
+          }}
+        />
       </Sheet>
     </>
   )

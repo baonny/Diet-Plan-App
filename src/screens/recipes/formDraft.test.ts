@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { copyDraft, draftOf } from '../../core/recipes'
 import type { Recipe } from '../../core/types'
 import { isChanged, startDraft, toRow, withoutStepNumbers, type FormDraft } from './formDraft'
 
@@ -32,6 +33,7 @@ describe('startDraft', () => {
       steps: [],
       link: '',
       photoId: null,
+      notes: '',
     })
   })
 
@@ -40,14 +42,27 @@ describe('startDraft', () => {
   })
 
   test('keeps the main protein of a saved recipe', () => {
-    expect(startDraft(curry, 'beef').mainProteinId).toBe('chicken')
+    expect(startDraft(draftOf(curry), 'beef').mainProteinId).toBe('chicken')
   })
 
   test('gives every ingredient row its own id', () => {
-    const [first, second] = startDraft(curry).ingredients
+    const [first, second] = startDraft(draftOf(curry)).ingredients
     expect(first).toMatchObject({ name: 'Chicken thighs', amount: '600 g' })
     expect(second).toMatchObject({ name: 'Olive oil', amount: '' })
     expect(first?.id).not.toBe(second?.id)
+  })
+
+  test('starts a copy with everything the recipe has, under a name of its own', () => {
+    const copy = startDraft(copyDraft(curry))
+    expect(copy).toMatchObject({
+      name: 'Chicken curry (copy)',
+      mainProteinId: 'chicken',
+      otherProteinIds: ['tofu'],
+      steps: curry.steps,
+      link: curry.link,
+      photoId: 'photo-1',
+    })
+    expect(copy.ingredients).toHaveLength(2)
   })
 })
 
@@ -73,7 +88,7 @@ describe('withoutStepNumbers', () => {
 })
 
 describe('isChanged', () => {
-  const start = startDraft(curry)
+  const start = startDraft(draftOf(curry))
   const changed = (now: Partial<FormDraft>) => isChanged(start, { ...start, ...now })
 
   test('is false for a form nobody touched', () => {
@@ -87,6 +102,7 @@ describe('isChanged', () => {
     expect(changed({ otherProteinIds: [] })).toBe(true)
     expect(changed({ link: '' })).toBe(true)
     expect(changed({ photoId: null })).toBe(true)
+    expect(changed({ notes: 'Less salt next time.' })).toBe(true)
     expect(changed({ steps: ['Fry the onion.'] })).toBe(true)
     expect(changed({ ingredients: start.ingredients.slice(1) })).toBe(true)
     expect(

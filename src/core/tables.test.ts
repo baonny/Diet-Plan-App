@@ -37,6 +37,24 @@ const ROWS: { [T in TableName]: RowOf<T> } = {
     outcome: null,
   },
   groceryTicks: { id: 'last|salt', updatedAt: 5, deleted: false, planId: 'last', key: 'salt' },
+  groceryItems: {
+    id: 'last|foil',
+    updatedAt: 5,
+    deleted: false,
+    planId: 'last',
+    name: 'Foil',
+    ticked: false,
+  },
+  days: {
+    id: '2027-01-05',
+    updatedAt: 5,
+    deleted: false,
+    feeling: 'bad',
+    stomachAche: true,
+    bloating: false,
+    note: 'Too much chilli',
+    ate: null,
+  },
 }
 
 function withRow(

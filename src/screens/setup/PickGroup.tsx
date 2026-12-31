@@ -3,6 +3,7 @@ import { useId } from 'react'
 import { useDispatch, useDoc } from '../../app/store'
 import { useToday } from '../../app/today'
 import {
+  byRecipeOrder,
   freeSlots,
   groupChoices,
   lastCookedHint,
@@ -10,9 +11,11 @@ import {
   surpriseMe,
   unpickDish,
   type Choice,
+  type RecipeOrder,
 } from '../../core/dishes'
 import { groupLabel } from '../../core/plans'
 import { proteinName } from '../../core/proteins'
+import { matchesSearch } from '../../core/recipes'
 import type { Group, Plan } from '../../core/types'
 import { Banner } from '../../ui/Banner'
 import { Button } from '../../ui/Button'
@@ -28,12 +31,16 @@ import { count, groupHint, surpriseOffWords, tooManyWords } from './words'
 interface PickGroupProps {
   plan: Plan
   group: Group
+  /** What is typed in the search box. Only the recipes that match are listed. */
+  search: string
+  /** The order the recipes are listed in. */
+  order: RecipeOrder
   /** Called with a sentence about each change, for screen readers. */
   onAnnounce: (message: string) => void
 }
 
 /** One protein group of a plan: how full it is, and the recipes that can go into it. */
-export function PickGroup({ plan, group, onAnnounce }: PickGroupProps) {
+export function PickGroup({ plan, group, search, order, onAnnounce }: PickGroupProps) {
   const doc = useDoc()
   const today = useToday()
   const dispatch = useDispatch()
@@ -46,6 +53,10 @@ export function PickGroup({ plan, group, onAnnounce }: PickGroupProps) {
   const label = groupLabel(doc, group)
   const choices = groupChoices(doc, plan.id, group)
   const fitting = choices.filter(({ canAdd }) => canAdd).length
+  const inOrder = byRecipeOrder(doc, order)
+  const listed = choices
+    .filter(({ recipe }) => matchesSearch(recipe, search))
+    .toSorted((a, b) => inOrder(a.recipe, b.recipe))
   const free = freeSlots(doc, plan.id, group)
   const picked = group.count - free
 
@@ -64,8 +75,8 @@ export function PickGroup({ plan, group, onAnnounce }: PickGroupProps) {
     // A recipe that no longer fits leaves the list with its last dish. The focus then moves to
     // the card next to it, or to "Add a recipe" when it was the only card.
     if (!choice.canAdd && choice.picked === 1) {
-      const index = choices.indexOf(choice)
-      const neighbour = choices[index + 1] ?? choices[index - 1]
+      const index = listed.indexOf(choice)
+      const neighbour = listed[index + 1] ?? listed[index - 1]
       document.getElementById(neighbour ? cardId(neighbour) : addRecipeId)?.focus()
     }
   }
@@ -125,9 +136,12 @@ export function PickGroup({ plan, group, onAnnounce }: PickGroupProps) {
         </Banner>
       )}
 
-      {choices.length > 0 && (
+      {choices.length > 0 && listed.length === 0 && (
+        <p className="text-ink-muted">No recipe here matches your search.</p>
+      )}
+      {listed.length > 0 && (
         <ul role="list" className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
-          {choices.map((choice) => (
+          {listed.map((choice) => (
             <PickCard
               key={choice.recipe.id}
               id={cardId(choice)}

@@ -1,9 +1,11 @@
+import { isGone } from './doc'
 import { TABLES, type Command, type Doc, type Id } from './types'
 
 interface Row {
   id: Id
   updatedAt: number
   deleted: boolean
+  gone?: true
 }
 
 type Table<R extends Row> = Record<Id, R>
@@ -15,6 +17,8 @@ function undoTable<R extends Row>(before: Table<R>, after: Table<R>) {
     written.reduce((next, row) => {
       // Someone (this device or the other one) changed the row since: leave their change alone.
       if (next[row.id]?.updatedAt !== row.updatedAt) return next
+      // Removing for good cannot be taken back: the other devices would not follow.
+      if (isGone(row)) return next
       // A row that did not exist before cannot be erased (rows never are), so it is removed.
       const restored = before[row.id] ?? { ...row, deleted: true }
       return { ...next, [row.id]: { ...restored, updatedAt: stamp } }
@@ -31,6 +35,8 @@ export function undoOf(before: Doc, after: Doc): Command {
   const plans = undoTable(before.plans, after.plans)
   const dishes = undoTable(before.dishes, after.dishes)
   const groceryTicks = undoTable(before.groceryTicks, after.groceryTicks)
+  const groceryItems = undoTable(before.groceryItems, after.groceryItems)
+  const days = undoTable(before.days, after.days)
   return (doc, { stamp }) => {
     const undone: Doc = {
       ...doc,
@@ -39,6 +45,8 @@ export function undoOf(before: Doc, after: Doc): Command {
       plans: plans(doc.plans, stamp),
       dishes: dishes(doc.dishes, stamp),
       groceryTicks: groceryTicks(doc.groceryTicks, stamp),
+      groceryItems: groceryItems(doc.groceryItems, stamp),
+      days: days(doc.days, stamp),
     }
     return TABLES.every((table) => undone[table] === doc[table]) ? doc : undone
   }

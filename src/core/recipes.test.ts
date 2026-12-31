@@ -2,17 +2,23 @@ import { assert, describe, expect, test } from 'vitest'
 import { emptyDoc, parseDoc } from './doc'
 import { addProtein, removeProtein } from './proteins'
 import {
+  copyDraft,
   draftOf,
+  matchesSearch,
   parseIngredientLines,
+  photosInUse,
+  photosToErase,
   recipesByProtein,
   removeRecipe,
+  removeRecipeForGood,
+  removedRecipes,
   restoreRecipe,
   saveRecipe,
   validateRecipe,
   type RecipeDraft,
   type RecipeInput,
 } from './recipes'
-import type { Command, Doc } from './types'
+import type { Command, Doc, Recipe } from './types'
 
 function deepFreeze<T>(value: T): T {
   if (typeof value === 'object' && value !== null) {
@@ -38,6 +44,7 @@ function draft(changes: Partial<RecipeDraft> = {}): RecipeDraft {
     steps: [],
     link: '',
     photoId: null,
+    notes: '',
     ...changes,
   })
 }
@@ -415,6 +422,7 @@ describe('draftOf', () => {
       steps: [],
       link: '',
       photoId: null,
+      notes: '',
     })
   })
 
@@ -430,6 +438,7 @@ describe('draftOf', () => {
       steps: ['Brown the beef.', 'Simmer.'],
       link: 'https://example.com/stew',
       photoId: 'photo-1',
+      notes: 'Better the next day.',
     }
     const saved = saveRecipe('stew', input)(emptyDoc(), {
       stamp: 5,
@@ -438,5 +447,162 @@ describe('draftOf', () => {
     })
     const check = validateRecipe(saved, draftOf(saved.recipes.stew))
     expect(check).toEqual({ ok: true, input })
+  })
+})
+
+describe('notes on a recipe', () => {
+  test('are tidied and saved with the recipe', () => {
+    const result = validateRecipe(start, draft({ notes: '  Double the garlic.\nGood with rice. ' }))
+    assert(result.ok)
+    expect(result.input.notes).toBe('Double the garlic.\nGood with rice.')
+    const doc = apply(start, saveRecipe('r1', result.input))
+    expect(parseDoc(JSON.parse(JSON.stringify(doc)))).toEqual({ ok: true, doc })
+    expect(draftOf(doc.recipes.r1).notes).toBe('Double the garlic.\nGood with rice.')
+  })
+
+  test('a recipe without notes is saved without the field, as before', () => {
+    const result = validateRecipe(start, draft({ notes: '   ' }))
+    assert(result.ok)
+    expect(result.input).not.toHaveProperty('notes')
+  })
+})
+
+describe('copyDraft', () => {
+  test('fills the form with the recipe, named as a copy', () => {
+    const stew: RecipeInput = {
+      name: 'Beef stew',
+      mainProteinId: 'beef',
+      otherProteinIds: ['pork'],
+      ingredients: [{ name: 'Salt', amount: null }],
+      steps: ['Simmer.'],
+      link: 'https://example.com/stew',
+      photoId: 'photo-1',
+      notes: 'Better the next day.',
+    }
+    const doc = apply(start, saveRecipe('r1', stew))
+    expect(copyDraft(doc.recipes.r1 as Recipe)).toEqual({
+      ...draftOf(doc.recipes.r1),
+      name: 'Beef stew (copy)',
+    })
+    const check = validateRecipe(doc, copyDraft(doc.recipes.r1 as Recipe))
+    expect(check).toEqual({ ok: true, input: { ...stew, name: 'Beef stew (copy)' } })
+  })
+})
+
+describe('removeRecipeForGood', () => {
+  const stew: RecipeInput = {
+    name: 'Beef stew',
+    mainProteinId: 'beef',
+    otherProteinIds: ['pork'],
+    ingredients: [{ name: 'Salt', amount: null }],
+    steps: ['Simmer.'],
+    link: 'https://example.com/stew',
+    photoId: 'photo-1',
+    notes: 'Better the next day.',
+  }
+  const saved = apply(apply(start, saveRecipe('r1', stew)), saveRecipe('r2', input('Curry')))
+  const removed = apply(saved, removeRecipe('r1'), 7)
+  const gone = apply(removed, removeRecipeForGood('r1'), 9)
+
+  test('empties the recipe and keeps a marker with its name, main protein and photo id', () => {
+    expect(gone.recipes.r1).toEqual({
+      id: 'r1',
+      updatedAt: 9,
+      deleted: true,
+      gone: true,
+      name: 'Beef stew',
+      mainProteinId: 'beef',
+      otherProteinIds: [],
+      ingredients: [],
+      steps: [],
+      link: null,
+      photoId: 'photo-1',
+    })
+    expect(gone.recipes.r2).toBe(saved.recipes.r2)
+    expect(parseDoc(JSON.parse(JSON.stringify(gone)))).toEqual({ ok: true, doc: gone })
+  })
+
+  test('only a removed recipe can go for good', () => {
+    expect(apply(saved, removeRecipeForGood('r1'))).toBe(saved)
+    expect(apply(saved, removeRecipeForGood('nope'))).toBe(saved)
+    expect(apply(gone, removeRecipeForGood('r1'))).toBe(gone)
+  })
+
+  test('nothing brings it back: not restoring, not saving it again', () => {
+    expect(apply(gone, restoreRecipe('r1'))).toBe(gone)
+    expect(apply(gone, removeRecipe('r1'))).toBe(gone)
+    expect(apply(gone, saveRecipe('r1', stew))).toBe(gone)
+  })
+
+  test('removedRecipes lists what can still come back, A to Z', () => {
+    const both = apply(removed, removeRecipe('r2'))
+    expect(removedRecipes(both).map((recipe) => recipe.name)).toEqual(['Beef stew', 'Curry'])
+    expect(removedRecipes(gone)).toEqual([])
+  })
+})
+
+describe('photos', () => {
+  const withPhoto = (name: string, photoId: string | null) => ({ ...input(name), photoId })
+  const saved = [
+    saveRecipe('stew', withPhoto('Stew', 'photo-stew')),
+    saveRecipe('curry', withPhoto('Curry', 'photo-curry')),
+    saveRecipe('copy', withPhoto('Curry (copy)', 'photo-curry')),
+    saveRecipe('plain', withPhoto('Plain', null)),
+    removeRecipe('stew'),
+    removeRecipe('curry'),
+  ].reduce((doc, command) => apply(doc, command), start)
+
+  test('a removed recipe still needs its photo, so nothing is erased', () => {
+    expect(photosInUse(saved).toSorted()).toEqual(['photo-curry', 'photo-stew'])
+    expect(photosToErase(saved)).toEqual([])
+  })
+
+  test('the photo of a recipe gone for good is to erase', () => {
+    const gone = apply(saved, removeRecipeForGood('stew'))
+    expect(photosInUse(gone)).toEqual(['photo-curry'])
+    expect(photosToErase(gone)).toEqual(['photo-stew'])
+  })
+
+  test('unless another recipe still shows the same photo', () => {
+    const gone = apply(saved, removeRecipeForGood('curry'))
+    expect(photosToErase(gone)).toEqual([])
+    const copyGone = apply(apply(gone, removeRecipe('copy')), removeRecipeForGood('copy'))
+    expect(photosToErase(copyGone)).toEqual(['photo-curry'])
+  })
+})
+
+describe('matchesSearch', () => {
+  const stew: Recipe = {
+    ...input('Beef Stew'),
+    id: 'stew',
+    updatedAt: 1,
+    deleted: false,
+    ingredients: [
+      { name: 'Jalapeño', amount: '1' },
+      { name: 'Red onion', amount: null },
+    ],
+  }
+
+  test('finds a recipe by a part of its name, whatever the capitals', () => {
+    expect(matchesSearch(stew, 'stew')).toBe(true)
+    expect(matchesSearch(stew, ' BEE ')).toBe(true)
+    expect(matchesSearch(stew, 'curry')).toBe(false)
+  })
+
+  test('finds a recipe by an ingredient, with or without accents', () => {
+    expect(matchesSearch(stew, 'onion')).toBe(true)
+    expect(matchesSearch(stew, 'jalapeno')).toBe(true)
+    expect(matchesSearch(stew, 'garlic')).toBe(false)
+  })
+
+  test('every word typed must be found, in the name or in an ingredient', () => {
+    expect(matchesSearch(stew, 'onion stew')).toBe(true)
+    expect(matchesSearch(stew, 'red beef')).toBe(true)
+    expect(matchesSearch(stew, 'onion curry')).toBe(false)
+  })
+
+  test('an empty search fits every recipe', () => {
+    expect(matchesSearch(stew, '')).toBe(true)
+    expect(matchesSearch(stew, '   ')).toBe(true)
   })
 })

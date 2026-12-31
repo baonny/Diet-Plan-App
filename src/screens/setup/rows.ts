@@ -44,6 +44,30 @@ export function startingRows(doc: Doc, suggested: Group[], newId: () => Id): Gro
 }
 
 /**
+ * The rows for changing a plan that is already made: its own groups, with a row without days
+ * for every protein in use that has no group of its own, so that days can be moved to it.
+ */
+export function planRows(doc: Doc, groups: Group[], newId: () => Id): Group[] {
+  const proteins = groups.filter((group) => !isEitherOr(group))
+  return [
+    ...proteins,
+    ...activeProteins(doc)
+      .filter(({ id }) => !proteins.some((group) => group.proteinIds[0] === id))
+      .map(({ id }) => ({ id: newId(), proteinIds: [id], count: 0 })),
+    ...groups.filter(isEitherOr),
+  ]
+}
+
+/** True when the rows that have days are the groups the plan has now, with the same days. */
+export function sameDays(rows: Group[], groups: Group[]): boolean {
+  const kept = rows.filter((row) => row.count > 0)
+  return (
+    kept.length === groups.length &&
+    kept.every((row) => groups.some((group) => group.id === row.id && group.count === row.count))
+  )
+}
+
+/**
  * The rows a new plan is saved with: those that have days, and those without days that the
  * suggestion had too. A carried-over dish took such a row's last day and goes back into it.
  * A protein the plan before never used gets no group just because it has a row here.

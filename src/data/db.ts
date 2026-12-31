@@ -14,6 +14,8 @@ export interface Db {
   listPhotoIds(): Promise<Id[]>
   getPhoto(id: Id): Promise<Blob | undefined>
   putPhoto(id: Id, photo: Blob): Promise<void>
+  /** Does nothing when the photo is not there. */
+  deletePhoto(id: Id): Promise<void>
   readSyncMemory(): Promise<SyncMemory>
   writeSyncMemory(memory: SyncMemory): Promise<void>
   close(): void
@@ -88,6 +90,8 @@ export async function openDb(
     async putPhoto(id, photo) {
       await db.put('photos', photo, id)
     },
+
+    deletePhoto: (id) => db.delete('photos', id),
 
     async readSyncMemory() {
       const saved = v.safeParse(SyncMemorySchema, await db.get('kv', 'sync'))

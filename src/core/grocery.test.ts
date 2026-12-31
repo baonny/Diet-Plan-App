@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'vitest'
 import { emptyDoc, parseDoc, putRow } from './doc'
-import { groceryKey, groceryList, setGroceryTick } from './grocery'
+import {
+  addGroceryItem,
+  groceryItems,
+  groceryKey,
+  groceryList,
+  removeGroceryItem,
+  setGroceryAtHome,
+  setGroceryItemTick,
+  setGroceryTick,
+} from './grocery'
 import type { Command, Dish, Doc, Recipe } from './types'
 
 function deepFreeze<T>(value: T): T {
@@ -64,6 +73,9 @@ function docWith(recipes: Recipe[], dishes: Dish[]): Doc {
 
 const stewAndCurry = docWith([stew, curry], [dish('d1', 'stew'), dish('d2', 'curry')])
 
+/** A line nobody has ticked. */
+const toBuy = { ticked: false, atHome: false, neededFor: [] }
+
 function names(doc: Doc, planId = 'plan'): string[] {
   return groceryList(doc, planId).map((line) => line.name)
 }
@@ -81,31 +93,31 @@ describe('groceryKey', () => {
 })
 
 describe('groceryList', () => {
-  test('merges an ingredient whatever its capitals and spacing, amounts side by side', () => {
+  test('merges an ingredient whatever its capitals and spacing, and adds up its amounts', () => {
     expect(groceryList(stewAndCurry, 'plan')).toEqual([
       {
         key: 'coconut milk',
         name: 'Coconut milk',
         amounts: ['1 can'],
         recipeNames: ['Curry'],
-        ticked: false,
+        ...toBuy,
       },
       {
         key: 'garlic',
         name: 'Garlic',
-        amounts: ['2 cloves', '3 cloves'],
+        amounts: ['5 cloves'],
         recipeNames: ['Stew', 'Curry'],
-        ticked: false,
+        ...toBuy,
       },
       {
         key: 'olive oil',
         name: 'Olive oil',
-        amounts: ['2 tbsp', '1 tbsp'],
+        amounts: ['3 tbsp'],
         recipeNames: ['Stew', 'Curry'],
-        ticked: false,
+        ...toBuy,
       },
-      { key: 'onion', name: 'Onion', amounts: ['1'], recipeNames: ['Stew'], ticked: false },
-      { key: 'salt', name: 'Salt', amounts: [], recipeNames: ['Stew', 'Curry'], ticked: false },
+      { key: 'onion', name: 'Onion', amounts: ['1'], recipeNames: ['Stew'], ...toBuy },
+      { key: 'salt', name: 'Salt', amounts: [], recipeNames: ['Stew', 'Curry'], ...toBuy },
     ])
   })
 
@@ -114,9 +126,9 @@ describe('groceryList', () => {
     expect(groceryList(doc, 'plan').find((line) => line.key === 'garlic')).toEqual({
       key: 'garlic',
       name: 'Garlic',
-      amounts: ['2 cloves', '2 cloves'],
+      amounts: ['4 cloves'],
       recipeNames: ['Stew'],
-      ticked: false,
+      ...toBuy,
     })
   })
 
@@ -232,5 +244,155 @@ describe('setGroceryTick', () => {
 
     const unticked = apply(ticked, setGroceryTick('plan', 'onion', false))
     expect(apply(unticked, setGroceryTick('plan', 'onion', false))).toBe(unticked)
+  })
+})
+
+describe('have it at home', () => {
+  const line = (doc: Doc, key: string) =>
+    groceryList(doc, 'plan').find((other) => other.key === key)
+
+  test('takes a line off "to buy" and says why', () => {
+    const atHome = apply(stewAndCurry, setGroceryAtHome('plan', 'salt', true), 7)
+    expect(atHome.groceryTicks['plan|salt']).toEqual({
+      id: 'plan|salt',
+      updatedAt: 7,
+      deleted: false,
+      planId: 'plan',
+      key: 'salt',
+      atHome: true,
+    })
+    expect(line(atHome, 'salt')).toMatchObject({ ticked: true, atHome: true })
+    expect(line(atHome, 'onion')).toMatchObject({ ticked: false, atHome: false })
+    expect(parseDoc(JSON.parse(JSON.stringify(atHome)))).toEqual({ ok: true, doc: atHome })
+  })
+
+  test('a line is bought or at home, never both, and either can go back to "to buy"', () => {
+    const atHome = apply(stewAndCurry, setGroceryAtHome('plan', 'salt', true), 7)
+    const bought = apply(atHome, setGroceryTick('plan', 'salt', true), 8)
+    expect(line(bought, 'salt')).toMatchObject({ ticked: true, atHome: false })
+    expect(bought.groceryTicks['plan|salt']).not.toHaveProperty('atHome')
+
+    const homeAgain = apply(bought, setGroceryAtHome('plan', 'salt', true), 9)
+    expect(line(homeAgain, 'salt')).toMatchObject({ ticked: true, atHome: true })
+
+    const back = apply(homeAgain, setGroceryAtHome('plan', 'salt', false), 10)
+    expect(line(back, 'salt')).toMatchObject({ ticked: false, atHome: false })
+    expect(line(apply(atHome, setGroceryTick('plan', 'salt', false), 8), 'salt')?.ticked).toBe(
+      false,
+    )
+  })
+
+  test('nothing changes when the line is already that way', () => {
+    expect(apply(stewAndCurry, setGroceryAtHome('plan', 'salt', false))).toBe(stewAndCurry)
+    const atHome = apply(stewAndCurry, setGroceryAtHome('plan', 'salt', true))
+    expect(apply(atHome, setGroceryAtHome('plan', 'salt', true))).toBe(atHome)
+  })
+})
+
+describe('a ticked line and a dish chosen later', () => {
+  const line = (doc: Doc, key: string) =>
+    groceryList(doc, 'plan').find((other) => other.key === key)
+  const stewOnly = docWith([stew, curry], [dish('d1', 'stew')])
+  const bought = apply(
+    apply(stewOnly, setGroceryTick('plan', 'garlic', true), 5),
+    setGroceryTick('plan', 'onion', true),
+    6,
+  )
+  const curryChosen = deepFreeze(putRow(bought, 'dishes', dish('d2', 'curry', { updatedAt: 8 })))
+
+  test('the line goes back to "to buy", for the dish that needs more of it', () => {
+    expect(line(curryChosen, 'garlic')).toEqual({
+      key: 'garlic',
+      name: 'Garlic',
+      amounts: ['5 cloves'],
+      recipeNames: ['Stew', 'Curry'],
+      ticked: false,
+      atHome: false,
+      neededFor: ['Curry'],
+    })
+    expect(names(curryChosen).indexOf('Garlic')).toBeLessThan(names(curryChosen).indexOf('Onion'))
+  })
+
+  test('a line the new dish does not need stays ticked', () => {
+    expect(line(curryChosen, 'onion')).toMatchObject({ ticked: true, neededFor: [] })
+  })
+
+  test('ticking it again covers the new dish too', () => {
+    const again = apply(curryChosen, setGroceryTick('plan', 'garlic', true), 9)
+    expect(again.groceryTicks['plan|garlic']?.updatedAt).toBe(9)
+    expect(line(again, 'garlic')).toMatchObject({ ticked: true, neededFor: [] })
+  })
+
+  test('a dish that was changed after the tick counts as chosen later', () => {
+    const swapped = deepFreeze(putRow(bought, 'dishes', dish('d1', 'curry', { updatedAt: 8 })))
+    expect(line(swapped, 'garlic')).toMatchObject({ ticked: false, neededFor: ['Curry'] })
+  })
+
+  test('what is at home stays at home', () => {
+    const atHome = apply(stewOnly, setGroceryAtHome('plan', 'salt', true), 5)
+    const later = deepFreeze(putRow(atHome, 'dishes', dish('d2', 'curry', { updatedAt: 8 })))
+    expect(line(later, 'salt')).toMatchObject({ ticked: true, atHome: true, neededFor: [] })
+  })
+
+  test('it can be marked as at home instead of bought again', () => {
+    const atHome = apply(curryChosen, setGroceryAtHome('plan', 'garlic', true), 9)
+    expect(line(atHome, 'garlic')).toMatchObject({ ticked: true, atHome: true, neededFor: [] })
+  })
+})
+
+describe("the user's own grocery items", () => {
+  const withFoil = apply(stewAndCurry, addGroceryItem('plan', '  Kitchen foil '), 7)
+
+  test('are kept with the list of the plan they were added to', () => {
+    expect(groceryItems(withFoil, 'plan')).toEqual([
+      {
+        id: 'plan|kitchen foil',
+        updatedAt: 7,
+        deleted: false,
+        planId: 'plan',
+        name: 'Kitchen foil',
+        ticked: false,
+      },
+    ])
+    expect(groceryItems(withFoil, 'other')).toEqual([])
+    expect(parseDoc(JSON.parse(JSON.stringify(withFoil)))).toEqual({ ok: true, doc: withFoil })
+  })
+
+  test('an empty name adds nothing, and neither does an item that is on the list already', () => {
+    expect(apply(stewAndCurry, addGroceryItem('plan', '   '))).toBe(stewAndCurry)
+    expect(apply(withFoil, addGroceryItem('plan', 'kitchen  FOIL'))).toBe(withFoil)
+  })
+
+  test('can be ticked and unticked; those still to buy come first, each part A to Z', () => {
+    const three = apply(
+      apply(withFoil, addGroceryItem('plan', 'Bin bags')),
+      addGroceryItem('plan', 'Soap'),
+    )
+    const ticked = apply(three, setGroceryItemTick('plan|bin bags', true), 9)
+    expect(groceryItems(ticked, 'plan').map((item) => [item.name, item.ticked])).toEqual([
+      ['Kitchen foil', false],
+      ['Soap', false],
+      ['Bin bags', true],
+    ])
+    expect(apply(ticked, setGroceryItemTick('plan|bin bags', true))).toBe(ticked)
+    const unticked = apply(ticked, setGroceryItemTick('plan|bin bags', false), 10)
+    expect(groceryItems(unticked, 'plan').map((item) => item.name)).toEqual([
+      'Bin bags',
+      'Kitchen foil',
+      'Soap',
+    ])
+    expect(apply(ticked, setGroceryItemTick('nope', true))).toBe(ticked)
+  })
+
+  test('can be removed, and added again', () => {
+    const ticked = apply(withFoil, setGroceryItemTick('plan|kitchen foil', true), 8)
+    const removed = apply(ticked, removeGroceryItem('plan|kitchen foil'), 9)
+    expect(groceryItems(removed, 'plan')).toEqual([])
+    expect(apply(removed, removeGroceryItem('plan|kitchen foil'))).toBe(removed)
+    expect(apply(removed, setGroceryItemTick('plan|kitchen foil', false))).toBe(removed)
+
+    const again = apply(removed, addGroceryItem('plan', 'Kitchen foil'), 11)
+    expect(groceryItems(again, 'plan')).toMatchObject([{ name: 'Kitchen foil', ticked: false }])
+    expect(Object.keys(again.groceryItems)).toHaveLength(1)
   })
 })

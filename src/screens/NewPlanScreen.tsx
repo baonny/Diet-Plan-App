@@ -6,8 +6,9 @@ import {
   carrySource,
   createPlan,
   defaultStartDate,
-  uncookedDishes,
+  plansNewestFirst,
   suggestedGroups,
+  uncookedDishes,
 } from '../core/plans'
 import type { Group, Id, IsoDate, PlanKind } from '../core/types'
 import { PageHeader } from '../ui/PageHeader'
@@ -43,7 +44,8 @@ export function NewPlanScreen() {
   const location = useLocation()
 
   const [setup] = useState(newId)
-  const [kind, setKind] = useState<PlanKind>('week')
+  // A new plan starts out as long as the latest one.
+  const [kind, setKind] = useState<PlanKind>(() => plansNewestFirst(doc)[0]?.kind ?? 'week')
   // As the date field has it: it can be empty, or have a year that is still being typed.
   const [startDate, setStartDate] = useState<IsoDate>(() => defaultStartDate(doc, today))
   // The boxes ticked on the carry-over step, once the user has changed one.

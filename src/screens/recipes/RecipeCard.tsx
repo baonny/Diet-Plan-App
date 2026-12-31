@@ -1,21 +1,31 @@
 import { Link } from 'react-router'
 import { useDoc } from '../../app/store'
-import { lastCookedHint } from '../../core/dishes'
+import { cookedDays, lastCookedHint } from '../../core/dishes'
 import { proteinName } from '../../core/proteins'
 import type { IsoDate, Recipe } from '../../core/types'
 import { Card } from '../../ui/Card'
 import { Chip } from '../../ui/Chip'
+import { useRecipePath } from '../shared/cameFrom'
 import { RecipePhoto } from '../shared/RecipePhoto'
 import { recipeCardId } from './elementIds'
+import { cookedTimes } from './words'
+
+interface RecipeCardProps {
+  recipe: Recipe
+  today: IsoDate
+  /** Says how often the recipe was cooked, in place of how long ago. */
+  showTimes?: boolean
+}
 
 /** A recipe in the recipe list: one link to its page. */
-export function RecipeCard({ recipe, today }: { recipe: Recipe; today: IsoDate }) {
+export function RecipeCard({ recipe, today, showTimes = false }: RecipeCardProps) {
   const doc = useDoc()
+  const recipePath = useRecipePath()
 
   return (
     <Link
       id={recipeCardId(recipe.id)}
-      to={`/recipes/${recipe.id}`}
+      to={recipePath(recipe.id)}
       className="pressable block h-full rounded-card"
     >
       <Card flush className="h-full">
@@ -35,7 +45,11 @@ export function RecipeCard({ recipe, today }: { recipe: Recipe; today: IsoDate }
               ))}
             </span>
           )}
-          <p className="text-sm text-ink-muted">{lastCookedHint(doc, recipe.id, today)}</p>
+          <p className="text-sm text-ink-muted">
+            {showTimes
+              ? cookedTimes(cookedDays(doc, recipe.id).length)
+              : lastCookedHint(doc, recipe.id, today)}
+          </p>
         </div>
       </Card>
     </Link>

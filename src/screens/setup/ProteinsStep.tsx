@@ -2,18 +2,16 @@ import { Beef } from 'lucide-react'
 import { useId, useRef, type Ref } from 'react'
 import { useDoc } from '../../app/store'
 import { planDays } from '../../core/dates'
-import { daysLeft, groupLabel, previousPlan } from '../../core/plans'
-import { recipesByProtein } from '../../core/recipes'
-import type { Group, Id, IsoDate, PlanKind } from '../../core/types'
+import { daysLeft, previousPlan } from '../../core/plans'
+import type { Group, IsoDate, PlanKind } from '../../core/types'
 import { Button } from '../../ui/Button'
 import { ButtonLink } from '../../ui/ButtonLink'
-import { Card } from '../../ui/Card'
 import { EmptyState } from '../../ui/EmptyState'
 import { AddEitherOrGroup } from './AddEitherOrGroup'
 import { BottomBar } from '../../ui/BottomBar'
 import { Section } from '../../ui/Section'
 import { DaysCounter } from './DaysCounter'
-import { DaysRow } from './DaysRow'
+import { DaysRows } from './DaysRows'
 import { LastPlanNote } from './LastPlanNote'
 import { isEitherOr } from './rows'
 import { count } from './words'
@@ -49,29 +47,6 @@ export function ProteinsStep({
   const days = planDays(kind, startDate)
   const left = daysLeft(kind, startDate, rows, carried)
   const previous = previousPlan(doc, startDate)
-  const proteins = rows.filter((row) => !isEitherOr(row))
-  const eitherOr = rows.filter(isEitherOr)
-  const recipes = recipesByProtein(doc)
-
-  function recipesNote(proteinId: Id | undefined): string {
-    const mine = recipes.find(({ protein }) => protein.id === proteinId)?.recipes.length ?? 0
-    return mine === 0 ? 'No recipes yet' : count(mine, 'recipe')
-  }
-
-  /** What every row shows. No row can take more days than are left to share out. */
-  const rowProps = (row: Group) => ({
-    label: groupLabel(doc, row),
-    days: row.count,
-    max: row.count + Math.max(left, 0),
-    onDays: (next: number) =>
-      onRows(rows.map((other) => (other === row ? { ...row, count: next } : other))),
-  })
-
-  function remove(row: Group) {
-    onRows(rows.filter((other) => other !== row))
-    // The row takes its button with it, so the focus moves to the button under the rows.
-    addGroupButton.current?.focus()
-  }
 
   return (
     <>
@@ -91,28 +66,10 @@ export function ProteinsStep({
               action={<ButtonLink to="/settings/proteins">Go to proteins</ButtonLink>}
             />
           )}
-          {proteins.length > 0 && (
-            <Card className="py-1">
-              <ul role="list" aria-label="Proteins" className="divide-y divide-line">
-                {proteins.map((row) => (
-                  <DaysRow key={row.id} {...rowProps(row)} note={recipesNote(row.proteinIds[0])} />
-                ))}
-              </ul>
-            </Card>
-          )}
-          {eitherOr.length > 0 && (
-            <Card className="py-1">
-              <ul role="list" aria-label="Either-or groups" className="divide-y divide-line">
-                {eitherOr.map((row) => (
-                  <DaysRow key={row.id} {...rowProps(row)} onRemove={() => remove(row)} />
-                ))}
-              </ul>
-            </Card>
-          )}
-
+          <DaysRows rows={rows} onRows={onRows} left={left} addGroupButton={addGroupButton} />
           <AddEitherOrGroup
             buttonRef={addGroupButton}
-            taken={eitherOr}
+            taken={rows.filter(isEitherOr)}
             // A new group takes the days that are left, and one day when none are.
             days={Math.max(left, 1)}
             onAdd={(group) => onRows([...rows, group])}

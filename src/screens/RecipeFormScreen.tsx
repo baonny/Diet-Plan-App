@@ -1,4 +1,4 @@
-import { useParams } from 'react-router'
+import { useParams, useSearchParams } from 'react-router'
 import { useDoc } from '../app/store'
 import type { Recipe } from '../core/types'
 import { BottomBar } from '../ui/BottomBar'
@@ -13,31 +13,46 @@ import { AlsoContainsField, MainProteinField } from './recipes/ProteinFields'
 import { RecipeNotFound } from './recipes/RecipeNotFound'
 import { findRecipe, proteinChoices } from './recipes/selectors'
 import { useRecipeForm } from './recipes/useRecipeForm'
+import { recipePath } from './shared/cameFrom'
 
-/** Adds a recipe, or changes the one named in the address. */
+/**
+ * Adds a recipe, or changes the one named in the address. A new recipe starts as a copy of
+ * the one the address names with "?copy=".
+ */
 export function RecipeFormScreen() {
   const { recipeId } = useParams()
-  const recipe = findRecipe(useDoc(), recipeId)
+  const [searchParams] = useSearchParams()
+  const doc = useDoc()
+  const recipe = findRecipe(doc, recipeId)
 
   if (recipeId !== undefined && recipe === undefined) return <RecipeNotFound />
-  return <RecipeForm recipe={recipe} />
+  return <RecipeForm recipe={recipe} copyOf={findRecipe(doc, searchParams.get('copy'))} />
 }
 
-function RecipeForm({ recipe }: { recipe: Recipe | undefined }) {
+function RecipeForm({
+  recipe,
+  copyOf,
+}: {
+  recipe: Recipe | undefined
+  copyOf: Recipe | undefined
+}) {
   const doc = useDoc()
-  const { draft, set, errors, fields, photo, ...form } = useRecipeForm(recipe)
+  const [searchParams] = useSearchParams()
+  const { draft, set, errors, fields, photo, ...form } = useRecipeForm(recipe, copyOf)
+  // The recipe the form was filled in from: the one being changed, or the one being copied.
+  const source = recipe ?? copyOf
   // A recipe keeps its proteins when they are removed, so those are still offered here.
-  const mainChoices = proteinChoices(doc, recipe === undefined ? [] : [recipe.mainProteinId])
-  const otherChoices = proteinChoices(doc, recipe?.otherProteinIds ?? [])
+  const mainChoices = proteinChoices(doc, source === undefined ? [] : [source.mainProteinId])
+  const otherChoices = proteinChoices(doc, source?.otherProteinIds ?? [])
 
   return (
     <>
       <PageHeader
         title={recipe === undefined ? 'New recipe' : 'Edit recipe'}
         back={
-          recipe === undefined
+          source === undefined
             ? { to: '/recipes', label: 'Recipes' }
-            : { to: `/recipes/${recipe.id}`, label: recipe.name }
+            : { to: recipePath(source.id, searchParams.get('from')), label: source.name }
         }
       />
 
@@ -90,6 +105,14 @@ function RecipeForm({ recipe }: { recipe: Recipe | undefined }) {
           rows={6}
           value={draft.steps.join('\n')}
           onChange={(event) => set({ steps: event.target.value.split('\n') })}
+        />
+        <TextArea
+          label="Notes (optional)"
+          hint="Anything to remember for next time."
+          rows={3}
+          maxLength={2000}
+          value={draft.notes}
+          onChange={(event) => set({ notes: event.target.value })}
         />
 
         <BottomBar endsContentOnDesktop>

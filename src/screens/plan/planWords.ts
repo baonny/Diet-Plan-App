@@ -25,12 +25,14 @@ export function planSubtitle(plan: Plan, today: IsoDate): string {
   return `${kind} · ${verb} ${formatDay(planLastDay(plan))}`
 }
 
+/** The days of a plan that are over: a dish was cooked, leftovers were eaten, or dinner was out. */
+export function doneDays({ cooked, leftovers, ateOut }: PlanProgress): number {
+  return cooked + leftovers + ateOut
+}
+
 /** How far a plan is, in parts: "3 of 7 done", "4 to cook", and "2 still to choose" if so. */
-export function progressParts(
-  { days, cooked, leftovers, toCook }: PlanProgress,
-  toChoose: number,
-): string[] {
-  const parts = [`${cooked + leftovers} of ${days} done`, `${toCook} to cook`]
+export function progressParts(progress: PlanProgress, toChoose: number): string[] {
+  const parts = [`${doneDays(progress)} of ${progress.days} done`, `${progress.toCook} to cook`]
   if (toChoose > 0) parts.push(`${toChoose} still to choose`)
   return parts
 }
@@ -43,9 +45,16 @@ export function cookedWords(day: IsoDate, today: IsoDate): string {
 
 /** What a done dish says under its name. */
 export function outcomeWords(doc: Doc, outcome: Outcome, today: IsoDate): string {
-  if (outcome.kind === 'cooked') return cookedWords(outcome.on, today)
+  if (outcome.kind === 'cooked') {
+    const cooked = cookedWords(outcome.on, today)
+    if (outcome.insteadOf === undefined) return cooked
+    return `${cooked} instead of ${recipeName(doc, outcome.insteadOf)}`
+  }
   const when = outcome.on >= today ? 'today' : `on ${formatDay(outcome.on)}`
-  return `Had leftovers of ${recipeName(doc, outcome.fromRecipeId)} ${when}`
+  if (outcome.kind === 'leftovers') {
+    return `Had leftovers of ${recipeName(doc, outcome.fromRecipeId)} ${when}`
+  }
+  return outcome.what === null ? `Ate out ${when}` : `Ate out ${when}: ${outcome.what}`
 }
 
 /** True when another plan starts after this one. */
@@ -64,7 +73,8 @@ export interface Callout {
 
 /** What the plan has to say right now, most pressing first. Usually nothing. */
 export function planCallouts(doc: Doc, plan: Plan, today: IsoDate): Callout[] {
-  const { days, picked, cooked, leftovers, toCook } = planProgress(doc, plan)
+  const progress = planProgress(doc, plan)
+  const { days, picked, toCook } = progress
   const toChoose = leftToChoose(doc, plan, today)
   const pick = `/plans/${plan.id}/pick`
   const isLatest = !hasLaterPlan(doc, plan)
@@ -102,7 +112,7 @@ export function planCallouts(doc: Doc, plan: Plan, today: IsoDate): Callout[] {
     callouts.push({
       id: 'finished',
       tone: 'success',
-      message: `That's the whole plan: ${cooked + leftovers} of ${days} done.`,
+      message: `That's the whole plan: ${doneDays(progress)} of ${days} done.`,
       action: isLatest ? { label: 'Plan the next one', to: '/plans/new' } : undefined,
     })
   }

@@ -5,6 +5,7 @@ import {
   daysLeftWords,
   groupHint,
   pickedWords,
+  surpriseAllOffWords,
   surpriseOffWords,
   tooManyWords,
 } from './words'
@@ -106,5 +107,20 @@ describe('surpriseOffWords', () => {
 
   test('is undefined when there is room and something to pick', () => {
     expect(surpriseOffWords(2, 1)).toBeUndefined()
+  })
+})
+
+describe('surpriseAllOffWords', () => {
+  test('a plan with no free day has nothing to fill, also when it holds too many', () => {
+    expect(surpriseAllOffWords(0, true)).toBe('Every day has a dish.')
+    expect(surpriseAllOffWords(-1, true)).toBe('Every day has a dish.')
+  })
+
+  test('free days that no recipe fits have nothing to pick from', () => {
+    expect(surpriseAllOffWords(2, false)).toBe('No recipes to pick from yet.')
+  })
+
+  test('is undefined when there is a free day and a recipe for it', () => {
+    expect(surpriseAllOffWords(2, true)).toBeUndefined()
   })
 })

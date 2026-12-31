@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { emptyDoc, putRow } from '../../core/doc'
 import { removeProtein } from '../../core/proteins'
 import type { Doc, Group } from '../../core/types'
-import { isEitherOr, rowsToSave, sameProteins, startingRows } from './rows'
+import { isEitherOr, planRows, rowsToSave, sameDays, sameProteins, startingRows } from './rows'
 
 /** Hands out "row-1", "row-2" ... so the ids in the results can be told apart. */
 function rowIds() {
@@ -140,5 +140,51 @@ describe('rowsToSave', () => {
   test('with nothing suggested, keeps only the rows with days', () => {
     const rows = [group('beef', ['beef'], 7), group('pork', ['pork'], 0)]
     expect(rowsToSave(rows, [])).toEqual([group('beef', ['beef'], 7)])
+  })
+})
+
+describe('planRows', () => {
+  const beef = group('g1', ['beef'], 2)
+  const flex = group('g2', ['chicken', 'tofu'], 5)
+
+  test('keeps the groups of the plan as they are, the either-or groups last', () => {
+    const rows = planRows(emptyDoc(), [flex, beef], rowIds())
+    expect(rows[0]).toBe(beef)
+    expect(rows.at(-1)).toBe(flex)
+  })
+
+  test('adds a row without days for every protein in use that has no group of its own', () => {
+    expect(planRows(emptyDoc(), [flex, beef], rowIds()).slice(1, -1)).toEqual([
+      group('row-1', ['chicken'], 0),
+      group('row-2', ['fish'], 0),
+      group('row-3', ['pork'], 0),
+      group('row-4', ['tofu'], 0),
+    ])
+  })
+
+  test('keeps the group of a removed protein, and adds no row for one', () => {
+    const rows = planRows(docWithout('beef', 'pork'), [beef], rowIds())
+    expect(rows.map((row) => row.proteinIds[0])).toEqual(['beef', 'chicken', 'fish', 'tofu'])
+  })
+})
+
+describe('sameDays', () => {
+  const groups = [group('g1', ['beef'], 2), group('g2', ['chicken', 'tofu'], 5)]
+
+  test('is true while only rows without days were added', () => {
+    expect(sameDays([...groups, group('new', ['fish'], 0)], groups)).toBe(true)
+  })
+
+  test('is false once a day has moved', () => {
+    expect(sameDays([group('g1', ['beef'], 3), group('g2', ['chicken', 'tofu'], 4)], groups)).toBe(
+      false,
+    )
+  })
+
+  test('is false when a group was added or has lost all its days', () => {
+    expect(sameDays([...groups, group('new', ['fish'], 1)], groups)).toBe(false)
+    expect(sameDays([group('g1', ['beef'], 2), group('g2', ['chicken', 'tofu'], 0)], groups)).toBe(
+      false,
+    )
   })
 })

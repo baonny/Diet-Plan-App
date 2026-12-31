@@ -55,6 +55,8 @@ export function emptyDoc(): Doc {
     plans: {},
     dishes: {},
     groceryTicks: {},
+    groceryItems: {},
+    days: {},
   }
 }
 
@@ -68,6 +70,11 @@ export function live<T extends { deleted: boolean }>(rows: Record<Id, T>): T[] {
   return Object.values(rows).filter((row) => !row.deleted)
 }
 
+/** True for a row that was removed for good: a marker that only keeps the thing gone. */
+export function isGone(row: { gone?: true }): boolean {
+  return row.gone === true
+}
+
 /** The dishes of a plan that have not been removed, cooked or not. */
 export function planDishes(doc: Doc, planId: Id): Dish[] {
   return live(doc.dishes).filter((dish) => dish.planId === planId)
@@ -78,12 +85,23 @@ export type ParseResult =
   /** `newer`: written by a later version of the app, so this version must not touch it. */
   | { ok: false; reason: 'not-ours' | 'newer' | 'invalid' }
 
-/** Checks data that comes from outside the app (the synced file) before anything trusts it. */
+/**
+ * A file written by version 1, brought up to version 2. Version 2 added two tables, which start
+ * empty, and fields that a row may leave out, so the rows themselves stay as they are.
+ */
+function fromVersion1(file: object): object {
+  return { groceryItems: {}, days: {}, ...file, schemaVersion: 2 }
+}
+
+/**
+ * Checks data that comes from outside the app (the synced file, or what an older version
+ * saved on this device) before anything trusts it, and brings an older file up to date.
+ */
 export function parseDoc(input: unknown): ParseResult {
   if (typeof input !== 'object' || input === null) return { ok: false, reason: 'not-ours' }
   const { app, schemaVersion } = input as { app?: unknown; schemaVersion?: unknown }
   if (app !== APP_ID || typeof schemaVersion !== 'number') return { ok: false, reason: 'not-ours' }
   if (schemaVersion > SCHEMA_VERSION) return { ok: false, reason: 'newer' }
-  const parsed = v.safeParse(DocSchema, input)
+  const parsed = v.safeParse(DocSchema, schemaVersion === 1 ? fromVersion1(input) : input)
   return parsed.success ? { ok: true, doc: parsed.output } : { ok: false, reason: 'invalid' }
 }

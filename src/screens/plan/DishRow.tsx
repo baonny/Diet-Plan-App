@@ -1,7 +1,8 @@
-import { Refrigerator, Undo2 } from 'lucide-react'
+import { EllipsisVertical, Refrigerator, Store } from 'lucide-react'
 import { motion } from 'motion/react'
 import { Link } from 'react-router'
 import { useDoc } from '../../app/store'
+import { isGone } from '../../core/doc'
 import { proteinName } from '../../core/proteins'
 import type { Dish, IsoDate } from '../../core/types'
 import { Card } from '../../ui/Card'
@@ -11,6 +12,7 @@ import { cx } from '../../ui/cx'
 import { IconButton } from '../../ui/IconButton'
 import { transitions } from '../../ui/motion'
 import { PhotoFrame } from '../../ui/PhotoFrame'
+import { useRecipePath } from '../shared/cameFrom'
 import { RecipePhoto } from '../shared/RecipePhoto'
 import { recipeName } from './dishOrder'
 import { outcomeWords } from './planWords'
@@ -24,16 +26,16 @@ interface DishRowProps {
   today: IsoDate
   onCooked: () => void
   onPutBack: () => void
-  /** Opens the sheet that asks which dish the leftovers came from. */
-  onLeftovers: () => void
+  /** Opens the sheet with everything else that can be done with the dish. */
+  onMore: () => void
 }
 
 const photoBox = 'w-12 shrink-0 rounded-control'
 const titleBox = 'flex min-w-0 flex-1 items-center gap-3'
 
 /**
- * One dish of a plan: a tick box, the recipe, and the way to swap it for leftovers. The row
- * looks the way the dish is now (to cook, cooked, or swapped), whichever list it is shown in.
+ * One dish of a plan: a tick box, the recipe, and a button for everything else. The row looks
+ * the way the dish is now (to cook, cooked, or dropped), whichever list it is shown in.
  */
 export function DishRow({
   dish,
@@ -42,13 +44,15 @@ export function DishRow({
   today,
   onCooked,
   onPutBack,
-  onLeftovers,
+  onMore,
 }: DishRowProps) {
   const doc = useDoc()
+  const recipePath = useRecipePath()
   const recipe = doc.recipes[dish.recipeId]
   const name = recipeName(doc, dish.recipeId)
   const { outcome } = dish
   const toCook = outcome === null
+  const DroppedIcon = outcome?.kind === 'ateOut' ? Store : Refrigerator
 
   const title = (
     <>
@@ -88,10 +92,10 @@ export function DishRow({
       className={inFront ? 'relative z-10' : undefined}
     >
       <Card className="flex items-center gap-2 px-2 py-2">
-        {outcome?.kind === 'leftovers' ? (
+        {outcome?.kind === 'leftovers' || outcome?.kind === 'ateOut' ? (
           <span className="flex size-11 shrink-0 items-center justify-center">
             <span className="flex size-8 items-center justify-center rounded-full bg-tint text-ink-muted">
-              <Refrigerator aria-hidden className="size-5" />
+              <DroppedIcon aria-hidden className="size-5" />
             </span>
           </span>
         ) : (
@@ -101,25 +105,22 @@ export function DishRow({
             onChange={toCook ? onCooked : onPutBack}
           />
         )}
-        {recipe === undefined ? (
+        {recipe === undefined || isGone(recipe) ? (
           <div className={titleBox}>{title}</div>
         ) : (
-          <Link to={`/recipes/${recipe.id}`} className={cx('pressable rounded-control', titleBox)}>
+          <Link to={recipePath(recipe.id)} className={cx('pressable rounded-control', titleBox)}>
             {title}
           </Link>
         )}
-        {outcome?.kind !== 'cooked' && (
-          // One button for both jobs: after a swap the sheet gives the focus back to it. It is
-          // off while the row waits to move, so a second press cannot do the opposite by mistake.
-          <IconButton
-            icon={toCook ? Refrigerator : Undo2}
-            aria-label={
-              toCook ? `Had leftovers instead of ${name}` : `Put ${name} back on the list`
-            }
-            disabled={leaving}
-            onClick={toCook ? onLeftovers : onPutBack}
-          />
-        )}
+        {/* One button in every state: the sheet it opens gives the focus back to it. It is off
+            while the row waits to move, so a second press cannot undo the first by mistake. */}
+        <IconButton
+          icon={EllipsisVertical}
+          aria-label={`More for ${name}`}
+          aria-haspopup="dialog"
+          disabled={leaving}
+          onClick={onMore}
+        />
       </Card>
     </motion.li>
   )

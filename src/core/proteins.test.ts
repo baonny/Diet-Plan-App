@@ -3,13 +3,17 @@ import { PROTEIN_BANK, emptyDoc, parseDoc } from './doc'
 import {
   activeProteins,
   addProtein,
+  canRemoveProteinForGood,
   isProteinNameTaken,
   proteinName,
   removeProtein,
+  removeProteinForGood,
+  removedProteins,
   renameProtein,
   restoreProtein,
   suggestedProteins,
 } from './proteins'
+import { removeRecipe, saveRecipe, type RecipeInput } from './recipes'
 import type { Command, Doc } from './types'
 
 function deepFreeze<T>(value: T): T {
@@ -26,6 +30,11 @@ function apply(doc: Doc, command: Command, stamp = 5): Doc {
 }
 
 const start = deepFreeze(emptyDoc())
+
+/** Like apply, for a change that needs a new id. */
+function command(doc: Doc, change: Command, newId: string): Doc {
+  return deepFreeze(change(doc, { stamp: 11, today: '2026-12-30', newId: () => newId }))
+}
 
 function names(doc: Doc): string[] {
   return activeProteins(doc).map((protein) => protein.name)
@@ -235,5 +244,86 @@ describe('what the protein commands save', () => {
     ]
     const doc = changes.reduce((current, command) => apply(current, command), start)
     expect(parseDoc(JSON.parse(JSON.stringify(doc)))).toEqual({ ok: true, doc })
+  })
+})
+
+describe('removeProteinForGood', () => {
+  function recipe(mainProteinId: string, otherProteinIds: string[] = []): RecipeInput {
+    return {
+      name: 'Dinner',
+      mainProteinId,
+      otherProteinIds,
+      ingredients: [],
+      steps: [],
+      link: null,
+      photoId: null,
+    }
+  }
+  const removed = apply(start, removeProtein('pork'), 7)
+  const gone = apply(removed, removeProteinForGood('pork'), 9)
+
+  test('leaves a marker that keeps the name, for older plans to show', () => {
+    expect(gone.proteins.pork).toEqual({
+      id: 'pork',
+      updatedAt: 9,
+      deleted: true,
+      gone: true,
+      name: 'Pork',
+    })
+    expect(proteinName(gone, 'pork')).toBe('Pork')
+    expect(parseDoc(JSON.parse(JSON.stringify(gone)))).toEqual({ ok: true, doc: gone })
+  })
+
+  test('only a removed protein can go for good', () => {
+    expect(canRemoveProteinForGood(start, 'pork')).toBe(false)
+    expect(apply(start, removeProteinForGood('pork'))).toBe(start)
+    expect(canRemoveProteinForGood(start, 'unicorn')).toBe(false)
+    expect(canRemoveProteinForGood(removed, 'pork')).toBe(true)
+    expect(canRemoveProteinForGood(gone, 'pork')).toBe(false)
+    expect(apply(gone, removeProteinForGood('pork'))).toBe(gone)
+  })
+
+  test('not while a recipe in use has it as its main protein', () => {
+    const inUse = apply(removed, saveRecipe('ribs', recipe('pork')))
+    expect(canRemoveProteinForGood(inUse, 'pork')).toBe(false)
+    expect(apply(inUse, removeProteinForGood('pork'))).toBe(inUse)
+
+    const recipeRemoved = apply(inUse, removeRecipe('ribs'))
+    expect(canRemoveProteinForGood(recipeRemoved, 'pork')).toBe(true)
+  })
+
+  test('recipes lose it from their other proteins', () => {
+    const withRecipes = apply(
+      apply(removed, saveRecipe('stew', recipe('beef', ['pork', 'tofu'])), 3),
+      saveRecipe('curry', recipe('chicken', ['tofu'])),
+      4,
+    )
+    const after = apply(withRecipes, removeProteinForGood('pork'), 9)
+    expect(after.recipes.stew).toMatchObject({ otherProteinIds: ['tofu'], updatedAt: 9 })
+    expect(after.recipes.curry).toBe(withRecipes.recipes.curry)
+  })
+
+  test('nothing brings it back: not restoring, not renaming, not removing', () => {
+    expect(apply(gone, restoreProtein('pork'))).toBe(gone)
+    expect(apply(gone, renameProtein('pork', 'Ham'))).toBe(gone)
+    expect(apply(gone, removeProtein('pork'))).toBe(gone)
+  })
+
+  test('adding the name again makes a new protein and leaves the marker alone', () => {
+    const again = command(gone, addProtein('Pork'), 'pork-2')
+    expect(again.proteins.pork).toBe(gone.proteins.pork)
+    expect(again.proteins['pork-2']).toEqual({
+      id: 'pork-2',
+      updatedAt: 11,
+      deleted: false,
+      name: 'Pork',
+    })
+    expect(names(again)).toContain('Pork')
+  })
+
+  test('removedProteins lists what can still come back, A to Z', () => {
+    const two = apply(removed, removeProtein('beef'))
+    expect(removedProteins(two).map((protein) => protein.name)).toEqual(['Beef', 'Pork'])
+    expect(removedProteins(gone)).toEqual([])
   })
 })

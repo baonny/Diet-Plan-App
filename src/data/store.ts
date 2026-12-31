@@ -1,6 +1,7 @@
 import { localDate } from '../core/dates'
 import { emptyDoc } from '../core/doc'
 import { latestStamp, mergeDocs, nextStamp, sameRows } from '../core/merge'
+import { photosToErase } from '../core/recipes'
 import { APP_ID, type Command, type Doc, type Id } from '../core/types'
 import { undoOf } from '../core/undo'
 import type { Device } from '../sync/ports'
@@ -55,6 +56,10 @@ function logSaveError(error: unknown): void {
   console.error('Dinner Plan could not save a change on this device.', error)
 }
 
+function logEraseError(error: unknown): void {
+  console.error('Dinner Plan could not erase a photo from this device.', error)
+}
+
 function subscribeTo<T>(listeners: Set<T>, listener: T): () => void {
   listeners.add(listener)
   return () => {
@@ -76,6 +81,8 @@ export async function openStore({
   let unsaved = false
   // The save under way, if any. The next one waits for it.
   let saving = Promise.resolve()
+  // The photos erased since the app opened, so each is erased once.
+  const erased = new Set<Id>()
 
   const otherTabs = new BroadcastChannel(dbName)
   const listeners = new Set<() => void>()
@@ -97,6 +104,18 @@ export async function openStore({
     return true
   }
 
+  /**
+   * Erases from this device the photos of recipes that are gone for good. A photo that could
+   * not be erased is tried again after the next save.
+   */
+  async function erasePhotos(): Promise<void> {
+    for (const id of photosToErase(doc)) {
+      if (erased.has(id)) continue
+      await db.deletePhoto(id)
+      erased.add(id)
+    }
+  }
+
   async function write(): Promise<void> {
     if (!unsaved) return
     // Cleared before the write, so a change made while it runs counts as unsaved again.
@@ -108,6 +127,9 @@ export async function openStore({
     otherTabs.postMessage('saved')
     // The disk may have held rows that another tab wrote.
     absorb(saved)
+    // Only now, with the recipe saved as gone for good, does its photo go. The save itself
+    // worked, so a photo that stays behind is not reported as a failed save.
+    await erasePhotos().catch(logEraseError)
   }
 
   /** Saves after any save already under way, never alongside it. Rejects if this save fails. */

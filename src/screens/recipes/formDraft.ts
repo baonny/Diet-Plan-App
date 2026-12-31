@@ -1,5 +1,5 @@
 import { draftOf, type IngredientDraft, type RecipeDraft } from '../../core/recipes'
-import type { Id, Recipe } from '../../core/types'
+import type { Id } from '../../core/types'
 
 /** An ingredient row of the form. The id tells the rows apart while they are added and removed. */
 export interface IngredientRow extends IngredientDraft {
@@ -15,9 +15,11 @@ export function toRow(ingredient: IngredientDraft): IngredientRow {
   return { ...ingredient, id: crypto.randomUUID() }
 }
 
-/** What the form starts with: the saved recipe, or an empty one with its main protein picked. */
-export function startDraft(recipe?: Recipe, mainProteinId: Id = ''): FormDraft {
-  const draft = draftOf(recipe)
+/**
+ * What the form starts with: the recipe as it is saved, a copy of another one, or an empty
+ * recipe. `mainProteinId` is picked when the draft has no main protein of its own.
+ */
+export function startDraft(draft: RecipeDraft = draftOf(), mainProteinId: Id = ''): FormDraft {
   return {
     ...draft,
     mainProteinId: draft.mainProteinId || mainProteinId,

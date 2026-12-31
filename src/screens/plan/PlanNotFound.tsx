@@ -1,6 +1,7 @@
 import { CalendarX } from 'lucide-react'
 import { useDispatch, useDoc } from '../../app/store'
 import { useToday } from '../../app/today'
+import { isGone } from '../../core/doc'
 import { canRestorePlan, planLabel, restorePlan } from '../../core/plans'
 import type { Plan } from '../../core/types'
 import { Button } from '../../ui/Button'
@@ -35,7 +36,8 @@ export function PlanNotFound({ title, back, plan }: PlanNotFoundProps) {
   }
 
   let found
-  if (plan === undefined) {
+  // A plan that was removed for good is as good as never there.
+  if (plan === undefined || isGone(plan)) {
     found = (
       <EmptyState
         icon={CalendarX}

@@ -1,6 +1,7 @@
 import { parseDoc } from '../core/doc'
 import { latestStamp, sameRows } from '../core/merge'
-import type { Doc, Id } from '../core/types'
+import { photosInUse, photosToErase } from '../core/recipes'
+import type { Id } from '../core/types'
 import {
   RemoteError,
   type Device,
@@ -67,14 +68,6 @@ export interface SyncDeps {
    * sync remembers, so without this two tabs would write theirs over each other's.
    */
   exclusive: (job: () => Promise<void>) => Promise<void>
-}
-
-/** The photos of every recipe. Removed recipes count: plans and their own page still show them. */
-function photoIds(doc: Doc): Id[] {
-  const ids = Object.values(doc.recipes)
-    .map((recipe) => recipe.photoId)
-    .filter((id) => id !== null)
-  return [...new Set(ids)]
 }
 
 /** What is remembered about one repository says nothing about another. */
@@ -167,8 +160,21 @@ export function createSync({ device, openRemote, checkAccess, now, exclusive }: 
     }
   }
 
+  /** Takes photos out of the repository one at a time, and no longer counts them as being there. */
+  async function erasePhotos(remote: Remote, ids: Id[]): Promise<void> {
+    for (const id of ids) {
+      await remote.deletePhoto(id)
+      lastSavedAt = now()
+      await remember({
+        ...memory,
+        uploadedPhotoIds: memory.uploadedPhotoIds.filter((uploaded) => uploaded !== id),
+      })
+    }
+  }
+
   /**
-   * One round of a cycle: read the repository, merge, send what is new, fetch missing photos.
+   * One round of a cycle: read the repository, merge, send what is new, fetch missing photos,
+   * erase the photos of recipes that are gone for good.
    * 'conflict' means another device saved in the meantime, so the round has to start over.
    */
   async function syncRound(remote: Remote): Promise<SyncStatus | 'conflict'> {
@@ -192,12 +198,15 @@ export function createSync({ device, openRemote, checkAccess, now, exclusive }: 
     if (!file && memory.uploadedPhotoIds.length > 0) {
       await remember({ ...memory, uploadedPhotoIds: [] })
     }
-    const wanted = photoIds(merged)
+    const wanted = photosInUse(merged)
     const onDevice = new Set(await device.listPhotoIds())
     const toUpload = wanted.filter(
       (id) => onDevice.has(id) && !memory.uploadedPhotoIds.includes(id),
     )
     const toDownload = wanted.filter((id) => !onDevice.has(id))
+    // Only the photos this device knows to be in the repository. A recipe stays gone for good
+    // for ever, and its photo must not be looked for at every sync from then on.
+    const toErase = photosToErase(merged).filter((id) => memory.uploadedPhotoIds.includes(id))
 
     // The data goes first: it is small and it is what must not be lost. A recipe whose photo
     // has not arrived yet simply shows without one on the other device until it does.
@@ -208,6 +217,7 @@ export function createSync({ device, openRemote, checkAccess, now, exclusive }: 
     }
     await uploadPhotos(remote, toUpload)
     await downloadPhotos(remote, toDownload)
+    await erasePhotos(remote, toErase)
 
     const at = now()
     await remember({ ...memory, lastSyncedAt: at })

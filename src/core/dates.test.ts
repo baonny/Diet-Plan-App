@@ -1,11 +1,15 @@
 import { describe, expect, test } from 'vitest'
 import {
+  DAY_MS,
   addDays,
   addMonth,
   ago,
+  dayStart,
   daysBetween,
   formatDay,
+  formatMonth,
   formatRange,
+  isDay,
   localDate,
   planDays,
   planEnd,
@@ -91,5 +95,34 @@ describe('labels', () => {
     expect(ago('2026-12-20', '2027-01-10')).toBe('3 weeks ago')
     expect(ago('2026-10-10', '2027-01-10')).toBe('3 months ago')
     expect(ago('2024-01-10', '2027-01-10')).toBe('3 years ago')
+  })
+})
+
+describe('isDay', () => {
+  test('is true for a day that exists, written year-month-day', () => {
+    expect(isDay('2027-01-04')).toBe(true)
+    expect(isDay('2028-02-29')).toBe(true)
+  })
+
+  test('is false for a day that does not exist and for any other text', () => {
+    expect(isDay('2027-02-29')).toBe(false)
+    expect(isDay('2027-13-01')).toBe(false)
+    expect(isDay('2027-1-4')).toBe(false)
+    expect(isDay('4 Jan 2027')).toBe(false)
+    expect(isDay('')).toBe(false)
+  })
+})
+
+describe('formatMonth', () => {
+  test('names the month and the year a day is in', () => {
+    expect(formatMonth('2027-01-04')).toBe('January 2027')
+    expect(formatMonth('2026-12-31')).toBe('December 2026')
+  })
+})
+
+describe('dayStart', () => {
+  test('is the moment a day starts, a day apart from the next', () => {
+    expect(dayStart('1970-01-01')).toBe(0)
+    expect(dayStart('2027-01-05') - dayStart('2027-01-04')).toBe(DAY_MS)
   })
 })

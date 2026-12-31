@@ -1,17 +1,24 @@
 import { describe, expect, test } from 'vitest'
-import { emptyDoc } from '../../core/doc'
-import { activeProteins, addProtein, removeProtein } from '../../core/proteins'
-import { removeRecipe, saveRecipe } from '../../core/recipes'
-import type { Command, Doc } from '../../core/types'
+import { markCooked } from '../../core/dishes'
+import { emptyDoc, putRow } from '../../core/doc'
+import {
+  activeProteins,
+  addProtein,
+  removeProtein,
+  removeProteinForGood,
+} from '../../core/proteins'
+import { removeRecipe, removeRecipeForGood, saveRecipe } from '../../core/recipes'
+import type { Command, Dish, Doc, Plan } from '../../core/types'
 import {
   bringsProteinBack,
   findRecipe,
   linkHost,
   proteinChoices,
   proteinNameError,
+  recipeSections,
   recipesWithoutProtein,
-  removedProteins,
-  removedRecipes,
+  shownRecipes,
+  waitingDishes,
 } from './selectors'
 
 function apply(doc: Doc, ...commands: Command[]): Doc {
@@ -44,8 +51,14 @@ describe('findRecipe', () => {
     expect(findRecipe(apply(doc, removeRecipe('stew')), 'stew')?.deleted).toBe(true)
   })
 
+  test('finds nothing for a recipe that was removed for good', () => {
+    const gone = apply(doc, removeRecipe('stew'), removeRecipeForGood('stew'))
+    expect(findRecipe(gone, 'stew')).toBeUndefined()
+  })
+
   test('finds nothing for an id that is not a recipe', () => {
     expect(findRecipe(doc, undefined)).toBeUndefined()
+    expect(findRecipe(doc, null)).toBeUndefined()
     expect(findRecipe(doc, 'nope')).toBeUndefined()
     // Words every object knows must not be mistaken for a recipe.
     expect(findRecipe(doc, 'constructor')).toBeUndefined()
@@ -53,17 +66,95 @@ describe('findRecipe', () => {
   })
 })
 
-describe('removedRecipes', () => {
-  test('lists the removed recipes from A to Z', () => {
-    const doc = apply(
+function dish(id: string, recipeId: string, planId = 'now'): Dish {
+  return { id, updatedAt: 1, deleted: false, planId, recipeId, groupId: 'g', outcome: null }
+}
+
+function week(id: string, startDate: string): Plan {
+  const groups = [{ id: 'g', proteinIds: ['beef', 'chicken'], count: 7 }]
+  return { id, updatedAt: 1, deleted: false, kind: 'week', startDate, groups }
+}
+
+/** A plan in use on 30 December that holds the stew twice and the curry once, and an older plan. */
+function withPlans(doc: Doc): Doc {
+  const plans = [week('now', '2026-12-28'), week('old', '2026-12-14')]
+  const dishes = [
+    dish('d1', 'stew'),
+    dish('d2', 'stew'),
+    dish('d3', 'curry'),
+    dish('d4', 'tacos', 'old'),
+  ]
+  const planned = plans.reduce((next, plan) => putRow(next, 'plans', plan), doc)
+  return dishes.reduce((next, row) => putRow(next, 'dishes', row), planned)
+}
+
+describe('shownRecipes and recipeSections', () => {
+  const doc = withPlans(
+    apply(
       start,
       recipe('stew', 'Beef stew', 'beef'),
+      recipe('burger', 'Burger', 'beef'),
       recipe('curry', 'Chicken curry', 'chicken'),
-      recipe('tacos', 'Fish tacos', 'fish'),
-      removeRecipe('tacos'),
-      removeRecipe('stew'),
-    )
-    expect(removedRecipes(doc).map(({ name }) => name)).toEqual(['Beef stew', 'Fish tacos'])
+    ),
+  )
+  const names = (search: string, order: 'name' | 'longest' | 'most' = 'name') =>
+    recipeSections(doc, search, order).map(({ protein, recipes }) => [
+      protein.name,
+      ...recipes.map(({ name }) => name),
+    ])
+
+  test('without a search, every protein is listed, also one with no recipes', () => {
+    expect(names('')).toEqual([
+      ['Beef', 'Beef stew', 'Burger'],
+      ['Chicken', 'Chicken curry'],
+      ['Fish'],
+      ['Pork'],
+      ['Tofu'],
+    ])
+    expect(names('   ')).toHaveLength(5)
+  })
+
+  test('a search keeps the recipes that fit and the proteins that have one', () => {
+    expect(names('bu')).toEqual([['Beef', 'Burger']])
+    expect(names('c')).toEqual([['Chicken', 'Chicken curry']])
+    expect(names('pizza')).toEqual([])
+  })
+
+  test('lists the recipes of a protein in the order asked for', () => {
+    const cooked = apply(doc, markCooked('d1'))
+    const beef = (order: 'name' | 'longest' | 'most') =>
+      recipeSections(cooked, '', order)[0]?.recipes.map(({ name }) => name)
+    expect(beef('name')).toEqual(['Beef stew', 'Burger'])
+    expect(beef('longest')).toEqual(['Burger', 'Beef stew'])
+    expect(beef('most')).toEqual(['Beef stew', 'Burger'])
+  })
+
+  test('shownRecipes does the same for any list of recipes', () => {
+    const all = Object.values(doc.recipes)
+    expect(shownRecipes(doc, all, 'b', 'name').map(({ name }) => name)).toEqual([
+      'Beef stew',
+      'Burger',
+    ])
+  })
+})
+
+describe('waitingDishes', () => {
+  const doc = withPlans(apply(start, recipe('stew', 'Beef stew', 'beef')))
+  const ids = (next: Doc, recipeId: string, today = '2026-12-30') =>
+    waitingDishes(next, recipeId, today).map(({ id }) => id)
+
+  test('lists the dishes of the recipe that wait on the plan in use today', () => {
+    expect(ids(doc, 'stew')).toEqual(['d1', 'd2'])
+    expect(ids(doc, 'curry')).toEqual(['d3'])
+  })
+
+  test('leaves out a dish that is cooked', () => {
+    expect(ids(apply(doc, markCooked('d1')), 'stew')).toEqual(['d2'])
+  })
+
+  test('leaves out the dishes of other plans, and has none when no plan is in use', () => {
+    expect(ids(doc, 'tacos')).toEqual([])
+    expect(ids(doc, 'stew', '2027-02-01')).toEqual([])
   })
 })
 
@@ -81,13 +172,6 @@ describe('recipesWithoutProtein', () => {
   })
 })
 
-describe('removedProteins', () => {
-  test('lists the removed proteins from A to Z', () => {
-    const doc = apply(start, removeProtein('tofu'), removeProtein('beef'))
-    expect(removedProteins(doc).map(({ name }) => name)).toEqual(['Beef', 'Tofu'])
-  })
-})
-
 describe('proteinChoices', () => {
   const doc = apply(start, removeProtein('tofu'), removeProtein('beef'))
   const choices = (keptIds: string[]) => proteinChoices(doc, keptIds).map(({ name }) => name)
@@ -99,6 +183,16 @@ describe('proteinChoices', () => {
   test('adds the removed proteins the recipe was saved with, after the ones in use', () => {
     expect(choices(['tofu', 'pork', 'gone'])).toEqual(['Chicken', 'Fish', 'Pork', 'Tofu'])
     expect(choices(['tofu', 'beef'])).toEqual(['Chicken', 'Fish', 'Pork', 'Beef', 'Tofu'])
+  })
+
+  test('does not offer a protein that was removed for good', () => {
+    const gone = apply(doc, removeProteinForGood('tofu'))
+    expect(proteinChoices(gone, ['tofu', 'beef']).map(({ name }) => name)).toEqual([
+      'Chicken',
+      'Fish',
+      'Pork',
+      'Beef',
+    ])
   })
 })
 
@@ -137,6 +231,10 @@ describe('bringsProteinBack', () => {
 
   test('is false for a name that was never used', () => {
     expect(bringsProteinBack(doc, 'Duck')).toBe(false)
+  })
+
+  test('is false for a protein that was removed for good: adding the name makes a new one', () => {
+    expect(bringsProteinBack(apply(doc, removeProteinForGood('lamb')), 'Lamb')).toBe(false)
   })
 })
 

@@ -1,11 +1,21 @@
 import type { IsoDate, PlanKind } from './types'
 
-const DAY_MS = 86_400_000
+export const DAY_MS = 86_400_000
 
 /** Date maths runs on UTC midnights so daylight-saving changes can never shift a day. */
 function toUtc(date: IsoDate): number {
   const [year, month, day] = date.split('-').map(Number) as [number, number, number]
   return Date.UTC(year, month - 1, day)
+}
+
+/** The moment a day starts, on the clock that stamps use. Good for telling how old a day is. */
+export function dayStart(date: IsoDate): number {
+  return toUtc(date)
+}
+
+/** True for a day that exists, written like "2027-01-04". "2027-02-30" is not one. */
+export function isDay(text: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) && fromUtc(toUtc(text)) === text
 }
 
 function fromUtc(ms: number): IsoDate {
@@ -57,6 +67,17 @@ const weekdayDayMonth = new Intl.DateTimeFormat('en-GB', {
   month: 'short',
   timeZone: 'UTC',
 })
+
+const monthYear = new Intl.DateTimeFormat('en-GB', {
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
+
+/** The month a day is in, in words: "January 2027". */
+export function formatMonth(date: IsoDate): string {
+  return monthYear.format(new Date(toUtc(date)))
+}
 
 /** One day in words: "Mon 4 Jan". */
 export function formatDay(date: IsoDate): string {

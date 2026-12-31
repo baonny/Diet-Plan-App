@@ -1,9 +1,13 @@
 import { describe, expect, test } from 'vitest'
-import { emptyDoc, parseDoc, putRow } from './doc'
+import { carriedDishes } from './dishes'
+import { emptyDoc, parseDoc, planDishes, putRow } from './doc'
 import {
+  canChangeGroups,
   canRemovePlan,
   canRestorePlan,
   carrySource,
+  changePlanGroups,
+  clearLeftDishes,
   createPlan,
   currentPlan,
   daysLeft,
@@ -12,18 +16,23 @@ import {
   groupLabel,
   hasEnded,
   homePlan,
-  leftoversNote,
   leftToChoose,
+  leftoversNote,
+  nextPlan,
+  placesFor,
   planLabel,
   planLastDay,
   planLength,
   planProgress,
   plansNewestFirst,
+  plansToAddTo,
   previousPlan,
   removePlan,
+  removePlanForGood,
   removedPlans,
   restorePlan,
   suggestedGroups,
+  takeOffPlan,
   uncookedDishes,
 } from './plans'
 import type { Ctx, Dish, Doc, Group, Outcome, Plan, PlanKind, Protein, Recipe } from './types'
@@ -750,7 +759,7 @@ describe('leftoversNote', () => {
 describe('planProgress', () => {
   const week = plan('p', 'week', '2027-01-04')
 
-  test('counts the dishes picked, cooked, swapped for leftovers and still to cook', () => {
+  test('counts the dishes picked, cooked, swapped for leftovers, eaten out and still to cook', () => {
     const doc = docWith({
       plans: [week],
       dishes: [
@@ -758,15 +767,17 @@ describe('planProgress', () => {
         dish('b', 'p', 'stew', { outcome: cooked }),
         dish('c', 'p', 'stew', { outcome: leftoversOf('roast') }),
         dish('d', 'p', 'stew'),
+        dish('e', 'p', 'stew', { outcome: { kind: 'ateOut', on: '2027-01-07', what: null } }),
         dish('removed', 'p', 'stew', { deleted: true }),
         dish('other-plan', 'other', 'stew'),
       ],
     })
     expect(planProgress(doc, week)).toEqual({
       days: 7,
-      picked: 4,
+      picked: 5,
       cooked: 2,
       leftovers: 1,
+      ateOut: 1,
       toCook: 1,
     })
   })
@@ -778,6 +789,7 @@ describe('planProgress', () => {
       picked: 0,
       cooked: 0,
       leftovers: 0,
+      ateOut: 0,
       toCook: 0,
     })
   })
@@ -1031,5 +1043,312 @@ describe('groupLabel', () => {
       proteins: [{ id: 'beef', updatedAt: 9, deleted: true, name: 'Beef' }],
     })
     expect(groupLabel(doc, group('g', 1, 'beef'))).toBe('Beef')
+  })
+})
+
+describe('nextPlan', () => {
+  const first = plan('first', 'week', '2027-01-04')
+  const second = plan('second', 'week', '2027-01-11')
+  const third = plan('third', 'week', '2027-01-18')
+  const doc = docWith({
+    plans: [third, first, second, plan('removed', 'week', '2027-01-06', { deleted: true })],
+  })
+
+  test('is the plan that starts next after this one', () => {
+    expect(nextPlan(doc, first)?.id).toBe('second')
+    expect(nextPlan(doc, second)?.id).toBe('third')
+  })
+
+  test('is null when no later plan exists', () => {
+    expect(nextPlan(doc, third)).toBeNull()
+  })
+})
+
+describe('placesFor', () => {
+  const now = plan('now', 'week', '2027-01-11', {
+    groups: [group('now-any', 4, 'beef', 'chicken'), group('now-beef', 3, 'beef')],
+  })
+  const next = plan('next', 'week', '2027-01-18', { groups: [group('next-beef', 7, 'beef')] })
+  const later = plan('later', 'week', '2027-01-25', { groups: [group('later-beef', 7, 'beef')] })
+  const stew = recipe('stew', 'beef')
+  const places = (doc: Doc, of: Recipe = stew) =>
+    placesFor(doc, of, '2027-01-12').map(({ plan: { id }, group }) => [id, group.id])
+
+  test('offers the plan in use and the next one to start, each with its group for the protein', () => {
+    const doc = docWith({ recipes, plans: [later, next, now] })
+    expect(places(doc)).toEqual([
+      ['now', 'now-beef'],
+      ['next', 'next-beef'],
+    ])
+  })
+
+  test('takes a wider group when the group of that protein alone is full', () => {
+    const full = [1, 2, 3].map((n) => dish(`d${n}`, 'now', 'burger', { groupId: 'now-beef' }))
+    const doc = docWith({ recipes, plans: [now], dishes: full })
+    expect(places(doc)).toEqual([['now', 'now-any']])
+  })
+
+  test('a plan with no free day for the protein is left out', () => {
+    const doc = docWith({ recipes, plans: [now, next] })
+    expect(places(doc, recipe('salmon', 'fish'))).toEqual([])
+    const full = [1, 2, 3, 4, 5, 6, 7].map((n) =>
+      dish(`d${n}`, 'next', 'burger', { groupId: 'next-beef' }),
+    )
+    expect(places(docWith({ recipes, plans: [now, next], dishes: full }))).toEqual([
+      ['now', 'now-beef'],
+    ])
+  })
+
+  test('with no plan in use, only the next one to start counts', () => {
+    const doc = docWith({ recipes, plans: [next, later, plan('over', 'week', '2027-01-04')] })
+    expect(places(doc)).toEqual([['next', 'next-beef']])
+    expect(places(docWith({ recipes }))).toEqual([])
+  })
+
+  test('a removed recipe goes nowhere', () => {
+    const doc = docWith({ recipes, plans: [now] })
+    expect(places(doc, recipe('stew', 'beef', { deleted: true }))).toEqual([])
+  })
+})
+
+describe('plansToAddTo', () => {
+  const now = plan('now', 'week', '2027-01-11')
+  const next = plan('next', 'week', '2027-01-18')
+  const later = plan('later', 'week', '2027-01-25')
+  const over = plan('over', 'week', '2027-01-04')
+
+  test('is the plan in use today, then the next one to start', () => {
+    const doc = docWith({ plans: [later, over, next, now] })
+    expect(ids(plansToAddTo(doc, '2027-01-12'))).toEqual(['now', 'next'])
+  })
+
+  test('leaves out what is not there', () => {
+    expect(ids(plansToAddTo(docWith({ plans: [over, later] }), '2027-01-12'))).toEqual(['later'])
+    expect(ids(plansToAddTo(docWith({ plans: [now] }), '2027-01-12'))).toEqual(['now'])
+    expect(plansToAddTo(docWith({ plans: [over] }), '2027-01-12')).toEqual([])
+  })
+})
+
+describe('changing the groups of a plan', () => {
+  const beef = group('beef', 4, 'beef')
+  const chicken = group('chicken', 3, 'chicken')
+  const week = plan('p', 'week', '2027-01-04', { groups: [beef, chicken] })
+  const before = docWith({
+    recipes,
+    plans: [week],
+    dishes: [
+      dish('b1', 'p', 'stew', { groupId: 'beef' }),
+      dish('b2', 'p', 'burger', { groupId: 'beef', outcome: cooked }),
+      dish('removed', 'p', 'burger', { groupId: 'beef', deleted: true }),
+    ],
+  })
+  const either = group('either', 2, 'tofu', 'fish')
+
+  test('days move from one group to another', () => {
+    const groups = [group('beef', 2, 'beef'), group('chicken', 5, 'chicken')]
+    expect(canChangeGroups(before, week, groups)).toBe(true)
+    const after = changePlanGroups('p', groups)(before, testCtx())
+    expect(after.plans.p).toEqual({ ...week, groups, updatedAt: 99 })
+    expect(parseDoc(after).ok).toBe(true)
+  })
+
+  test('an either-or group can be added, and a group left with no days goes', () => {
+    const groups = [group('beef', 5, 'beef'), group('chicken', 0, 'chicken'), either]
+    const after = changePlanGroups('p', groups)(before, testCtx())
+    expect(after.plans.p?.groups).toEqual([group('beef', 5, 'beef'), either])
+  })
+
+  test('the days must still add up to the length of the plan', () => {
+    const tooFew = [group('beef', 3, 'beef'), chicken]
+    const tooMany = [beef, chicken, either]
+    expect(canChangeGroups(before, week, tooFew)).toBe(false)
+    expect(canChangeGroups(before, week, tooMany)).toBe(false)
+    expect(changePlanGroups('p', tooFew)(before, testCtx())).toBe(before)
+    expect(changePlanGroups('p', tooMany)(before, testCtx())).toBe(before)
+  })
+
+  test('a dish carried outside the groups keeps its day', () => {
+    const doc = docWith({
+      recipes,
+      plans: [plan('p', 'week', '2027-01-04', { groups: [group('beef', 6, 'beef')] })],
+      dishes: [dish('carried', 'p', 'salmon')],
+    })
+    const plan6 = doc.plans.p as Plan
+    expect(canChangeGroups(doc, plan6, [group('beef', 4, 'beef'), either])).toBe(true)
+    expect(canChangeGroups(doc, plan6, [group('beef', 5, 'beef'), either])).toBe(false)
+  })
+
+  test('a group cannot go below the dishes already in it, cooked or not', () => {
+    const groups = [group('beef', 1, 'beef'), group('chicken', 6, 'chicken')]
+    expect(canChangeGroups(before, week, groups)).toBe(false)
+    expect(changePlanGroups('p', groups)(before, testCtx())).toBe(before)
+    expect(canChangeGroups(before, week, [group('chicken', 7, 'chicken')])).toBe(false)
+  })
+
+  test('a group that holds dishes keeps its proteins', () => {
+    const groups = [group('beef', 4, 'beef', 'pork'), chicken]
+    expect(canChangeGroups(before, week, groups)).toBe(false)
+    expect(canChangeGroups(before, week, [beef, group('chicken', 3, 'tofu')])).toBe(false)
+  })
+
+  test('two groups cannot share an id, and a group needs a protein', () => {
+    const twins = [beef, group('chicken', 2, 'chicken'), group('chicken', 1, 'tofu')]
+    expect(canChangeGroups(before, week, twins)).toBe(false)
+    const noProtein = [beef, group('chicken', 2, 'chicken'), group('empty', 1)]
+    expect(changePlanGroups('p', noProtein)(before, testCtx())).toBe(before)
+  })
+
+  test('a removed plan and a plan that does not exist are left alone', () => {
+    const removed = removePlan('p')(docWith({ plans: [week] }), testCtx())
+    expect(changePlanGroups('p', [group('beef', 7, 'beef')])(removed, testCtx())).toBe(removed)
+    expect(changePlanGroups('nope', [beef, chicken])(before, testCtx())).toBe(before)
+  })
+})
+
+describe('takeOffPlan and clearLeftDishes', () => {
+  const week = plan('p', 'week', '2027-01-04', {
+    groups: [group('beef', 5, 'beef'), group('any', 1, 'beef', 'chicken')],
+  })
+  const before = docWith({
+    recipes,
+    plans: [week],
+    dishes: [
+      dish('waiting', 'p', 'stew', { groupId: 'beef' }),
+      dish('done', 'p', 'burger', { groupId: 'beef', outcome: cooked }),
+      dish('carried', 'p', 'salmon'),
+    ],
+  })
+  /** The days a plan accounts for: those of its groups and its dishes outside them. */
+  const days = (doc: Doc) => {
+    const { kind, startDate, groups } = doc.plans.p as Plan
+    return daysLeft(kind, startDate, groups, carriedDishes(doc, 'p').length)
+  }
+
+  test('a dish taken off frees its place in the group', () => {
+    const after = takeOffPlan('waiting')(before, testCtx())
+    expect(after.dishes.waiting).toEqual({ ...before.dishes.waiting, deleted: true, updatedAt: 99 })
+    expect(after.plans.p).toBe(before.plans.p)
+    expect(leftToChoose(after, week, '2027-01-05')).toBe(
+      leftToChoose(before, week, '2027-01-05') + 1,
+    )
+    expect(days(after)).toBe(0)
+  })
+
+  test('a dish outside the groups leaves its day to a new group for its protein', () => {
+    const after = takeOffPlan('carried')(before, testCtx())
+    expect(after.dishes.carried?.deleted).toBe(true)
+    expect(after.plans.p).toEqual({
+      ...week,
+      groups: [...week.groups, group('new-1', 1, 'fish')],
+      updatedAt: 99,
+    })
+    expect(days(after)).toBe(0)
+    expect(parseDoc(after).ok).toBe(true)
+  })
+
+  test('or to the group that already takes its protein', () => {
+    const doc = docWith({ recipes, plans: [week], dishes: [dish('carried', 'p', 'roast')] })
+    const after = takeOffPlan('carried')(doc, testCtx())
+    expect(after.plans.p?.groups).toEqual([
+      group('beef', 5, 'beef'),
+      group('any', 2, 'beef', 'chicken'),
+    ])
+  })
+
+  test('only a dish that still waits can be taken off', () => {
+    expect(takeOffPlan('done')(before, testCtx())).toBe(before)
+    expect(takeOffPlan('nope')(before, testCtx())).toBe(before)
+    const off = takeOffPlan('waiting')(before, testCtx())
+    expect(takeOffPlan('waiting')(off, testCtx())).toBe(off)
+  })
+
+  test('clearLeftDishes takes off every dish that still waits and keeps what was eaten', () => {
+    const after = clearLeftDishes('p')(before, testCtx())
+    expect(ids(planDishes(after, 'p'))).toEqual(['done'])
+    expect(uncookedDishes(after, 'p')).toEqual([])
+    expect(days(after)).toBe(0)
+    expect(clearLeftDishes('p')(after, testCtx())).toBe(after)
+    expect(clearLeftDishes('nope')(before, testCtx())).toBe(before)
+  })
+})
+
+describe('removePlanForGood', () => {
+  const removed = plan('p', 'week', '2027-01-04', { deleted: true, groups: sevenBeef })
+  const before = deepFreeze(
+    putRow(
+      docWith({
+        plans: [removed, plan('kept', 'week', '2027-01-11')],
+        dishes: [dish('d', 'p', 'stew', { groupId: 'g1' }), dish('other', 'kept', 'stew')],
+      }),
+      'groceryItems',
+      { id: 'p|foil', updatedAt: 1, deleted: false, planId: 'p', name: 'Foil', ticked: false },
+    ),
+  )
+  const after = removePlanForGood('p')(before, testCtx())
+
+  test('leaves only a marker of the plan, and takes its dishes and own items with it', () => {
+    expect(after.plans.p).toEqual({ ...removed, groups: [], gone: true, updatedAt: 99 })
+    expect(after.dishes.d).toEqual({ ...before.dishes.d, deleted: true, updatedAt: 99 })
+    expect(after.groceryItems['p|foil']?.deleted).toBe(true)
+    expect(after.dishes.other).toBe(before.dishes.other)
+    expect(parseDoc(after).ok).toBe(true)
+  })
+
+  test('the plan is no longer listed as removed and cannot come back', () => {
+    expect(ids(removedPlans(before))).toEqual(['p'])
+    expect(removedPlans(after)).toEqual([])
+    expect(canRestorePlan(after, after.plans.p as Plan)).toBe(false)
+    expect(restorePlan('p')(after, testCtx())).toBe(after)
+    expect(removePlanForGood('p')(after, testCtx())).toBe(after)
+  })
+
+  test('only a removed plan can go for good', () => {
+    expect(removePlanForGood('kept')(before, testCtx())).toBe(before)
+    expect(removePlanForGood('nope')(before, testCtx())).toBe(before)
+  })
+})
+
+describe('leftoversNote and cooking something else', () => {
+  const week = plan('p', 'week', '2027-01-04', {
+    groups: [group('chicken', 4, 'chicken'), group('any', 3, 'tofu', 'fish')],
+  })
+  const note = (...dishes: Dish[]) =>
+    leftoversNote(docWith({ recipes, plans: [week], dishes }), 'p')
+
+  test('a dish cooked in place of another counts like a leftovers swap', () => {
+    const insteadOfRoast: Outcome = { kind: 'cooked', on: '2027-01-05', insteadOf: 'roast' }
+    expect(note(dish('d', 'p', 'ribs', { groupId: 'chicken', outcome: insteadOfRoast }))).toEqual({
+      extra: [{ proteinId: 'pork', count: 1 }],
+      missed: [{ proteinId: 'chicken', count: 1 }],
+    })
+  })
+
+  test('a dish cooked in a free place of a group for another protein is one more and one less', () => {
+    expect(note(dish('d', 'p', 'ribs', { groupId: 'chicken', outcome: cooked }))).toEqual({
+      extra: [{ proteinId: 'pork', count: 1 }],
+      missed: [{ proteinId: 'chicken', count: 1 }],
+    })
+  })
+
+  test('in an either-or group nobody can say which protein was missed', () => {
+    expect(note(dish('d', 'p', 'ribs', { groupId: 'any', outcome: cooked }))).toEqual({
+      extra: [{ proteinId: 'pork', count: 1 }],
+      missed: [],
+    })
+  })
+
+  test('a dish cooked as its group asks, or outside the groups, changes nothing', () => {
+    expect(
+      note(
+        dish('fits', 'p', 'roast', { groupId: 'chicken', outcome: cooked }),
+        dish('fits-either', 'p', 'salmon', { groupId: 'any', outcome: cooked }),
+        dish('carried', 'p', 'ribs', { outcome: cooked }),
+        dish('waiting', 'p', 'ribs', { groupId: 'chicken' }),
+        dish('out', 'p', 'ribs', {
+          groupId: 'chicken',
+          outcome: { kind: 'ateOut', on: '2027-01-05', what: null },
+        }),
+      ),
+    ).toEqual({ extra: [], missed: [] })
   })
 })

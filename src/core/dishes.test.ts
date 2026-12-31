@@ -1,7 +1,13 @@
 import { describe, expect, test } from 'vitest'
 import {
+  ateOut,
+  byRecipeOrder,
   carriedDishes,
   clearOutcome,
+  cookedDays,
+  cookedInFreePlace,
+  cookedInstead,
+  freeGroups,
   freeSlots,
   groupChoices,
   groupDishes,
@@ -13,12 +19,17 @@ import {
   pickCount,
   pickDish,
   pickableRecipes,
+  setOutcomeDay,
+  surpriseAll,
   surpriseMe,
+  swapChoices,
+  swapDish,
   swapForLeftovers,
   unpickDish,
 } from './dishes'
 import { emptyDoc, planDishes, putRow } from './doc'
 import { mergeDocs } from './merge'
+import { undoOf } from './undo'
 import type { Ctx, Dish, Doc, Group, Outcome, Plan, Recipe } from './types'
 
 function deepFreeze<T>(value: T): T {
@@ -704,5 +715,339 @@ describe('lastCookedHint', () => {
     expect(lastCookedHint(doc, 'roast', '2027-01-07')).toBe('Last cooked yesterday')
     expect(lastCookedHint(doc, 'curry', '2027-01-06')).toBe('Last cooked 3 weeks ago')
     expect(lastCookedHint(doc, 'soup', '2027-01-06')).toBe('Not cooked yet')
+  })
+})
+
+describe('surpriseMe and the cooking history', () => {
+  const oneGroup: Group = { id: 'g-one', proteinIds: ['chicken'], count: 1 }
+  const threeGroup: Group = { id: 'g-three', proteinIds: ['chicken'], count: 3 }
+  const next = plan('next', [oneGroup, threeGroup], { startDate: '2027-01-11' })
+
+  /** Roast was cooked this week, curry a month ago, soup never. */
+  function nextWith(...dishes: Dish[]): Doc {
+    return docWith({
+      recipes,
+      plans: [week, next],
+      dishes: [
+        dish('roast-cooked', 'roast', { outcome: cookedOn('2027-01-05') }),
+        dish('curry-cooked', 'curry', { outcome: cookedOn('2026-12-05') }),
+        ...dishes,
+      ],
+    })
+  }
+
+  test('favours the recipes not cooked for the longest, never cooked first', () => {
+    const picked = new Set<string>()
+    for (const seed of seeds) {
+      const after = surpriseMe('next', 'g-one', seededRandom(seed))(nextWith(), testCtx())
+      for (const recipeId of Object.keys(recipeCounts(after, 'next'))) picked.add(recipeId)
+    }
+    expect([...picked].toSorted()).toEqual(['curry', 'soup'])
+  })
+
+  test('still gets to every recipe before it repeats one', () => {
+    for (const seed of seeds) {
+      const after = surpriseMe('next', 'g-three', seededRandom(seed))(nextWith(), testCtx())
+      expect(recipeCounts(after, 'next')).toEqual({ roast: 1, curry: 1, soup: 1 })
+    }
+  })
+
+  test('recipes last cooked on the same day have the same chance', () => {
+    const sameDay = docWith({
+      recipes,
+      plans: [week, next],
+      dishes: [
+        dish('a', 'roast', { outcome: cookedOn('2027-01-05') }),
+        dish('b', 'curry', { outcome: cookedOn('2027-01-05') }),
+        dish('c', 'soup', { outcome: cookedOn('2027-01-05') }),
+      ],
+    })
+    const picked = new Set<string>()
+    for (const seed of seeds) {
+      const after = surpriseMe('next', 'g-one', seededRandom(seed))(sameDay, testCtx())
+      for (const recipeId of Object.keys(recipeCounts(after, 'next'))) picked.add(recipeId)
+    }
+    expect([...picked].toSorted()).toEqual(['curry', 'roast', 'soup'])
+  })
+})
+
+describe('surpriseAll', () => {
+  test('fills the free places of every group, each with recipes it allows', () => {
+    const before = weekWith(dish('picked', 'roast'))
+    for (const seed of seeds) {
+      const after = surpriseAll('week', seededRandom(seed))(before, testCtx())
+      expect(freeGroups(after, 'week')).toEqual([])
+      expect(planDishes(after, 'week')).toHaveLength(7)
+      expect(recipeCounts(after, 'week').stew).toBe(2)
+      for (const { recipeId } of groupDishes(after, 'week', 'g-chicken')) {
+        expect(['roast', 'curry', 'soup']).toContain(recipeId)
+      }
+    }
+  })
+
+  test('is one change, so one Undo takes all of it back', () => {
+    const before = weekWith(dish('picked', 'roast'))
+    const after = surpriseAll('week', seededRandom(1))(before, testCtx())
+    const undone = undoOf(before, after)(after, { ...testCtx(), stamp: 120 })
+    expect(ids(planDishes(undone, 'week'))).toEqual(['picked'])
+  })
+
+  test('a full plan and a plan that does not exist are left alone', () => {
+    const full = surpriseAll('week', seededRandom(1))(weekWith(), testCtx())
+    expect(surpriseAll('week', seededRandom(2))(full, testCtx())).toBe(full)
+    expect(surpriseAll('nope', seededRandom(2))(full, testCtx())).toBe(full)
+  })
+})
+
+describe('ateOut', () => {
+  const before = weekWith(
+    dish('tonight', 'roast'),
+    dish('done', 'curry', { outcome: leftoversOf('stew') }),
+  )
+
+  test('drops the dish for a meal out today and remembers what was eaten', () => {
+    const after = ateOut('tonight', '  Sushi with friends ')(before, testCtx())
+    expect(after.dishes.tonight).toEqual({
+      ...before.dishes.tonight,
+      outcome: { kind: 'ateOut', on: '2027-01-06', what: 'Sushi with friends' },
+      updatedAt: 99,
+    })
+    expect(isToCook(after.dishes.tonight as Dish)).toBe(false)
+  })
+
+  test('what was eaten can be left empty, for a skipped night say', () => {
+    const after = ateOut('tonight', '  ')(before, testCtx())
+    expect(after.dishes.tonight?.outcome).toEqual({ kind: 'ateOut', on: '2027-01-06', what: null })
+  })
+
+  test('only a dish that still waits can be dropped', () => {
+    expect(ateOut('done', 'Pizza')(before, testCtx())).toBe(before)
+    expect(ateOut('nope', 'Pizza')(before, testCtx())).toBe(before)
+  })
+
+  test('clearOutcome puts the dish back on the list', () => {
+    const after = ateOut('tonight', 'Pizza')(before, testCtx())
+    const back = clearOutcome('tonight')(after, { ...testCtx(), stamp: 120 })
+    expect(back.dishes.tonight).toEqual({ ...before.dishes.tonight, updatedAt: 120 })
+  })
+})
+
+describe('cookedInstead', () => {
+  const before = weekWith(
+    dish('tonight', 'roast'),
+    dish('done', 'curry', { outcome: cookedOn('2027-01-05') }),
+  )
+
+  test('the recipe is cooked today in the place of the dish, which remembers what was planned', () => {
+    const after = cookedInstead('tonight', 'stew')(before, testCtx())
+    expect(after.dishes.tonight).toEqual({
+      ...before.dishes.tonight,
+      recipeId: 'stew',
+      outcome: { kind: 'cooked', on: '2027-01-06', insteadOf: 'roast' },
+      updatedAt: 99,
+    })
+    expect(freeSlots(after, 'week', chickenGroup)).toBe(freeSlots(before, 'week', chickenGroup))
+    expect(lastCooked(after, 'stew')).toBe('2027-01-06')
+    expect(lastCooked(after, 'roast')).toBeNull()
+  })
+
+  test('cooking the planned recipe itself is plain cooking', () => {
+    const after = cookedInstead('tonight', 'roast')(before, testCtx())
+    expect(after.dishes.tonight?.outcome).toEqual({ kind: 'cooked', on: '2027-01-06' })
+  })
+
+  test('clearOutcome brings the planned dish back', () => {
+    const after = cookedInstead('tonight', 'stew')(before, testCtx())
+    const back = clearOutcome('tonight')(after, { ...testCtx(), stamp: 120 })
+    expect(back.dishes.tonight).toEqual({ ...before.dishes.tonight, updatedAt: 120 })
+  })
+
+  test('needs a dish that still waits and a recipe in use', () => {
+    const doc = docWith({
+      recipes: [...recipes, recipe('pie', 'Fish pie', 'fish', { deleted: true })],
+      plans: [week],
+      dishes: [
+        dish('tonight', 'roast'),
+        dish('done', 'curry', { outcome: cookedOn('2027-01-05') }),
+      ],
+    })
+    expect(cookedInstead('done', 'stew')(doc, testCtx())).toBe(doc)
+    expect(cookedInstead('nope', 'stew')(doc, testCtx())).toBe(doc)
+    expect(cookedInstead('tonight', 'pie')(doc, testCtx())).toBe(doc)
+    expect(cookedInstead('tonight', 'nope')(doc, testCtx())).toBe(doc)
+  })
+})
+
+describe('freeGroups and cookedInFreePlace', () => {
+  const before = weekWith(
+    dish('a', 'stew', { groupId: 'g-beef' }),
+    dish('b', 'stew', { groupId: 'g-beef' }),
+  )
+
+  test('freeGroups lists the groups that can take one more dish', () => {
+    expect(freeGroups(before, 'week')).toEqual([chickenGroup, eitherGroup])
+    expect(freeGroups(before, 'nope')).toEqual([])
+  })
+
+  test('the recipe takes a free place of the group as cooked today, whatever its protein', () => {
+    const after = cookedInFreePlace('week', 'g-chicken', 'stew')(before, testCtx())
+    expect(after.dishes['new-1']).toEqual({
+      id: 'new-1',
+      updatedAt: 99,
+      deleted: false,
+      planId: 'week',
+      recipeId: 'stew',
+      groupId: 'g-chicken',
+      outcome: { kind: 'cooked', on: '2027-01-06' },
+    })
+    expect(freeSlots(after, 'week', chickenGroup)).toBe(2)
+  })
+
+  test('nothing happens without a free place, a group or a recipe in use', () => {
+    const removed = docWith({
+      recipes: [...recipes, recipe('pie', 'Fish pie', 'fish', { deleted: true })],
+      plans: [week],
+    })
+    expect(cookedInFreePlace('week', 'g-beef', 'roast')(before, testCtx())).toBe(before)
+    expect(cookedInFreePlace('week', 'nope', 'roast')(before, testCtx())).toBe(before)
+    expect(cookedInFreePlace('nope', 'g-chicken', 'roast')(before, testCtx())).toBe(before)
+    expect(cookedInFreePlace('week', 'g-chicken', 'pie')(removed, testCtx())).toBe(removed)
+    expect(cookedInFreePlace('week', 'g-chicken', 'nope')(removed, testCtx())).toBe(removed)
+  })
+})
+
+describe('swapChoices and swapDish', () => {
+  const before = docWith({
+    recipes: [
+      ...recipes,
+      recipe('burger', 'Burger', 'beef'),
+      recipe('old', 'Old roast', 'chicken', { deleted: true }),
+    ],
+    plans: [week],
+    dishes: [
+      dish('tonight', 'roast'),
+      dish('either', 'roast', { groupId: 'g-either' }),
+      dish('carried', 'stew', { groupId: null }),
+      dish('done', 'curry', { outcome: cookedOn('2027-01-05') }),
+    ],
+  })
+  const choices = (dishId: string) => ids(swapChoices(before, before.dishes[dishId] as Dish))
+
+  test("offers the other recipes the dish's group allows, by name", () => {
+    expect(choices('tonight')).toEqual(['curry', 'soup'])
+    expect(choices('either')).toEqual(['curry', 'soup', 'mapo'])
+  })
+
+  test('a dish outside the groups can be swapped for a recipe of the same protein', () => {
+    expect(choices('carried')).toEqual(['burger'])
+  })
+
+  test('swapDish puts the recipe in the place of the dish', () => {
+    const after = swapDish('tonight', 'soup')(before, testCtx())
+    expect(after.dishes.tonight).toEqual({
+      ...before.dishes.tonight,
+      recipeId: 'soup',
+      updatedAt: 99,
+    })
+    expect(planDishes(after, 'week')).toHaveLength(4)
+  })
+
+  test('only a waiting dish is swapped, and only for one of its choices', () => {
+    expect(swapDish('tonight', 'stew')(before, testCtx())).toBe(before)
+    expect(swapDish('tonight', 'roast')(before, testCtx())).toBe(before)
+    expect(swapDish('tonight', 'old')(before, testCtx())).toBe(before)
+    expect(swapDish('done', 'soup')(before, testCtx())).toBe(before)
+    expect(swapDish('nope', 'soup')(before, testCtx())).toBe(before)
+  })
+})
+
+describe('setOutcomeDay', () => {
+  const before = weekWith(
+    dish('cooked', 'roast', { outcome: { kind: 'cooked', on: '2027-01-06', insteadOf: 'soup' } }),
+    dish('swapped', 'curry', { outcome: leftoversOf('stew') }),
+    dish('out', 'soup', { outcome: { kind: 'ateOut', on: '2027-01-06', what: 'Pizza' } }),
+    dish('waiting', 'soup'),
+    dish('removed', 'soup', { deleted: true, outcome: cookedOn('2027-01-05') }),
+  )
+
+  test('moves a cooked dish, leftovers and a meal out to another day and keeps the rest', () => {
+    const cooked = setOutcomeDay('cooked', '2027-01-04')(before, testCtx())
+    expect(cooked.dishes.cooked).toEqual({
+      ...before.dishes.cooked,
+      outcome: { kind: 'cooked', on: '2027-01-04', insteadOf: 'soup' },
+      updatedAt: 99,
+    })
+    const swapped = setOutcomeDay('swapped', '2027-01-05')(before, testCtx())
+    expect(swapped.dishes.swapped?.outcome).toEqual({ ...leftoversOf('stew'), on: '2027-01-05' })
+    const out = setOutcomeDay('out', '2026-12-31')(before, testCtx())
+    expect(out.dishes.out?.outcome).toEqual({ kind: 'ateOut', on: '2026-12-31', what: 'Pizza' })
+  })
+
+  test('today is fine, a day to come is not', () => {
+    expect(setOutcomeDay('swapped', '2027-01-06')(before, testCtx())).toBe(before)
+    const earlier = setOutcomeDay('cooked', '2027-01-05')(before, testCtx())
+    expect(
+      setOutcomeDay('cooked', '2027-01-06')(earlier, testCtx()).dishes.cooked?.outcome?.on,
+    ).toBe('2027-01-06')
+    expect(setOutcomeDay('cooked', '2027-01-07')(before, testCtx())).toBe(before)
+  })
+
+  test('nothing changes for the same day, a day that does not exist, or a dish that is not done', () => {
+    expect(setOutcomeDay('cooked', '2027-01-06')(before, testCtx())).toBe(before)
+    expect(setOutcomeDay('cooked', '2027-02-30')(before, testCtx())).toBe(before)
+    expect(setOutcomeDay('cooked', 'yesterday')(before, testCtx())).toBe(before)
+    expect(setOutcomeDay('waiting', '2027-01-05')(before, testCtx())).toBe(before)
+    expect(setOutcomeDay('removed', '2027-01-04')(before, testCtx())).toBe(before)
+    expect(setOutcomeDay('nope', '2027-01-05')(before, testCtx())).toBe(before)
+  })
+})
+
+describe('cookedDays', () => {
+  test('lists every day the recipe was cooked, latest first', () => {
+    const doc = docWith({
+      recipes,
+      plans: [week, plan('removed-plan', [], { deleted: true })],
+      dishes: [
+        dish('a', 'roast', { outcome: cookedOn('2027-01-05') }),
+        dish('b', 'roast', { outcome: cookedOn('2027-01-09') }),
+        dish('c', 'roast', { outcome: cookedOn('2026-12-30') }),
+        dish('twice', 'roast', { outcome: cookedOn('2027-01-05') }),
+        dish('leftovers', 'stew', { outcome: leftoversOf('roast') }),
+        dish('removed', 'roast', { outcome: cookedOn('2027-01-08'), deleted: true }),
+        dish('gone', 'roast', { planId: 'removed-plan', outcome: cookedOn('2027-01-10') }),
+      ],
+    })
+    expect(cookedDays(doc, 'roast')).toEqual([
+      '2027-01-09',
+      '2027-01-05',
+      '2027-01-05',
+      '2026-12-30',
+    ])
+    expect(cookedDays(doc, 'stew')).toEqual([])
+    expect(cookedDays(doc, 'nope')).toEqual([])
+  })
+})
+
+describe('byRecipeOrder', () => {
+  // Roast twice (last on 5 Jan), curry and stew once (last on 9 Jan and 1 Dec), soup and mapo never.
+  const doc = weekWith(
+    dish('a', 'roast', { outcome: cookedOn('2027-01-05') }),
+    dish('b', 'roast', { outcome: cookedOn('2026-12-20') }),
+    dish('c', 'curry', { outcome: cookedOn('2027-01-09') }),
+    dish('d', 'stew', { outcome: cookedOn('2026-12-01') }),
+  )
+  const sorted = (order: 'name' | 'longest' | 'most') =>
+    ids(recipes.toSorted(byRecipeOrder(doc, order)))
+
+  test('A to Z', () => {
+    expect(sorted('name')).toEqual(['stew', 'curry', 'soup', 'mapo', 'roast'])
+  })
+
+  test('longest since cooked: never cooked first, then the oldest, ties from A to Z', () => {
+    expect(sorted('longest')).toEqual(['soup', 'mapo', 'stew', 'roast', 'curry'])
+  })
+
+  test('most cooked first, ties from A to Z', () => {
+    expect(sorted('most')).toEqual(['roast', 'stew', 'curry', 'soup', 'mapo'])
   })
 })

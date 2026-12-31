@@ -1,8 +1,20 @@
 import 'fake-indexeddb/auto'
 import { openDB } from 'idb'
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import { updateDay } from '../core/diary'
 import { emptyDoc, putRow } from '../core/doc'
-import type { Command, Ctx, Doc, Id, Recipe } from '../core/types'
+import { addGroceryItem } from '../core/grocery'
+import { removeRecipe, removeRecipeForGood } from '../core/recipes'
+import {
+  SCHEMA_VERSION,
+  type Command,
+  type Ctx,
+  type Doc,
+  type GroceryTick,
+  type Id,
+  type Plan,
+  type Recipe,
+} from '../core/types'
 import type { SyncMemory } from '../sync/ports'
 import { openDb } from './db'
 import { openStore, type Store, type StoreOptions } from './store'
@@ -68,7 +80,7 @@ async function savedDoc(name: string): Promise<Doc | null> {
 }
 
 /** Data this version of the app cannot read. */
-const fromANewerVersion = { ...emptyDoc(), schemaVersion: 2 }
+const fromANewerVersion = { ...emptyDoc(), schemaVersion: SCHEMA_VERSION + 1 }
 
 /** Swaps the saved data behind the app's back, the way a different version of the app could. */
 async function replaceSavedDoc(name: string, value: unknown): Promise<void> {
@@ -323,6 +335,53 @@ describe('saving', () => {
     expect(told).toHaveBeenCalledTimes(1)
   })
 
+  test('notes on a day and an own grocery item made in one tab show up in the other', async () => {
+    const name = freshName()
+    const oneTab = await open({ dbName: name })
+    const otherTab = await open({ dbName: name })
+
+    oneTab.dispatch(updateDay('2020-01-04', { feeling: 'bad', stomachAche: true, note: 'Sore' }))
+    oneTab.dispatch(addGroceryItem('a-plan', 'Kitchen roll'))
+
+    await vi.waitFor(() => expect(otherTab.getDoc()).toEqual(oneTab.getDoc()))
+    expect(otherTab.getDoc().days['2020-01-04']).toMatchObject({ feeling: 'bad', note: 'Sore' })
+    expect(Object.values(otherTab.getDoc().groceryItems)).toMatchObject([{ name: 'Kitchen roll' }])
+    await oneTab.flush()
+    expect(await savedDoc(name)).toEqual(oneTab.getDoc())
+  })
+
+  test('grocery ticks of a plan that ended long ago are dropped at the next save', async () => {
+    const name = freshName()
+    const longAgo = Date.UTC(2026, 8, 1)
+    const plan: Plan = {
+      id: 'week',
+      updatedAt: longAgo,
+      deleted: false,
+      kind: 'week',
+      startDate: '2026-09-01',
+      groups: [],
+    }
+    const tick: GroceryTick = {
+      id: 'week|onion',
+      updatedAt: longAgo,
+      deleted: false,
+      planId: 'week',
+      key: 'onion',
+    }
+    const first = await open({ dbName: name })
+    first.close()
+    await replaceSavedDoc(name, putRow(putRow(emptyDoc(), 'plans', plan), 'groceryTicks', tick))
+    const store = await open({ dbName: name, now: () => Date.UTC(2027, 0, 4) })
+    expect(Object.keys(store.getDoc().groceryTicks)).toEqual(['week|onion'])
+
+    store.dispatch(saveRecipe('stew'))
+    await store.flush()
+
+    expect(store.getDoc().groceryTicks).toEqual({})
+    expect(store.getDoc().plans.week).toEqual(plan)
+    expect(await savedDoc(name)).toEqual(store.getDoc())
+  })
+
   test('a save that fails is logged, and the change is saved once the cause is gone', async () => {
     const name = freshName()
     const store = await open({ dbName: name })
@@ -348,6 +407,110 @@ describe('saving', () => {
     await replaceSavedDoc(name, fromANewerVersion)
 
     await expect(openStore({ dbName: name })).rejects.toThrow('could not be read')
+  })
+
+  test('opens on data saved by version 1 of the app and keeps every row of it', async () => {
+    const name = freshName()
+    const first = await open({ dbName: name })
+    first.dispatch(saveRecipe('stew'))
+    await first.flush()
+    const { app, proteins, recipes, plans, dishes, groceryTicks } = first.getDoc()
+    first.close()
+    await replaceSavedDoc(name, {
+      app,
+      schemaVersion: 1,
+      proteins,
+      recipes,
+      plans,
+      dishes,
+      groceryTicks,
+    })
+
+    const store = await open({ dbName: name })
+    expect(store.getDoc()).toEqual({ ...emptyDoc(), recipes })
+    store.dispatch(saveRecipe('curry'))
+    await store.flush()
+    expect(await savedDoc(name)).toEqual(store.getDoc())
+    expect(recipeIds(store.getDoc())).toEqual(['curry', 'stew'])
+  })
+})
+
+describe('the photo of a recipe removed for good', () => {
+  function recipeWithPhoto(id: Id, photoId: Id): Command {
+    return (doc, ctx) => putRow(doc, 'recipes', { ...recipe(id, ctx.stamp), photoId })
+  }
+
+  async function withTwoPhotos(): Promise<Store> {
+    const store = await open({ dbName: freshName() })
+    await store.savePhoto('p1', new Blob(['stew']))
+    await store.savePhoto('p2', new Blob(['curry']))
+    store.dispatch(recipeWithPhoto('stew', 'p1'))
+    store.dispatch(recipeWithPhoto('curry', 'p2'))
+    return store
+  }
+
+  test('is erased from this device once the removal is saved', async () => {
+    const store = await withTwoPhotos()
+    store.dispatch(removeRecipe('stew'))
+    await store.flush()
+    expect(await store.device.listPhotoIds()).toEqual(['p1', 'p2'])
+
+    store.dispatch(removeRecipeForGood('stew'))
+    await store.flush()
+
+    expect(await store.device.listPhotoIds()).toEqual(['p2'])
+  })
+
+  test('is erased when the removal comes from another device', async () => {
+    const store = await withTwoPhotos()
+    const elsewhere = removeRecipeForGood('stew')(
+      removeRecipe('stew')(store.getDoc(), { stamp: 8e12, today: '2027-01-04', newId: () => 'id' }),
+      { stamp: 9e12, today: '2027-01-04', newId: () => 'id' },
+    )
+
+    await store.device.mergeIn(elsewhere)
+
+    expect(await store.device.listPhotoIds()).toEqual(['p2'])
+  })
+
+  test('stays while a copy of the recipe still shows it', async () => {
+    const store = await withTwoPhotos()
+    store.dispatch(recipeWithPhoto('copy', 'p1'))
+    store.dispatch(removeRecipe('stew'))
+    store.dispatch(removeRecipeForGood('stew'))
+    await store.flush()
+    expect(await store.device.listPhotoIds()).toEqual(['p1', 'p2'])
+
+    store.dispatch(removeRecipe('copy'))
+    store.dispatch(removeRecipeForGood('copy'))
+    await store.flush()
+    expect(await store.device.listPhotoIds()).toEqual(['p2'])
+  })
+
+  test('that could not be erased does not fail the save, and goes with the next one', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const onSaveError = vi.fn()
+    const name = freshName()
+    const store = await open({ dbName: name, onSaveError })
+    await store.savePhoto('p1', new Blob(['stew']))
+    store.dispatch(recipeWithPhoto('stew', 'p1'))
+    store.dispatch(removeRecipe('stew'))
+    const refused = vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(() => {
+      throw new Error('The disk refused.')
+    })
+
+    store.dispatch(removeRecipeForGood('stew'))
+    await store.flush()
+    refused.mockRestore()
+
+    expect(onSaveError).not.toHaveBeenCalled()
+    expect(logged).toHaveBeenCalledTimes(1)
+    expect((await savedDoc(name))?.recipes.stew?.gone).toBe(true)
+    expect(await store.device.listPhotoIds()).toEqual(['p1'])
+
+    store.dispatch(saveRecipe('curry'))
+    await store.flush()
+    expect(await store.device.listPhotoIds()).toEqual([])
   })
 })
 

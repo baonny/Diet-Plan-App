@@ -1,9 +1,10 @@
-import { live, putRow } from './doc'
+import { MEASURES } from './amounts'
+import { isGone, live, putRow } from './doc'
 import { activeProteins, byName } from './proteins'
 import type { Command, Doc, Id, Protein, Recipe } from './types'
 
 /** The parts of a recipe the user edits, cleaned up and ready to save. */
-export type RecipeInput = Omit<Recipe, 'id' | 'updatedAt' | 'deleted'>
+export type RecipeInput = Omit<Recipe, 'id' | 'updatedAt' | 'deleted' | 'gone'>
 
 export interface IngredientDraft {
   name: string
@@ -20,6 +21,7 @@ export interface RecipeDraft {
   steps: string[]
   link: string
   photoId: Id | null
+  notes: string
 }
 
 /** What the form starts with: an empty recipe, or the saved one when it is being changed. */
@@ -35,7 +37,13 @@ export function draftOf(recipe?: Recipe): RecipeDraft {
     steps: recipe?.steps ?? [],
     link: recipe?.link ?? '',
     photoId: recipe?.photoId ?? null,
+    notes: recipe?.notes ?? '',
   }
+}
+
+/** What the form starts with for "Make a copy": the recipe as it is, named "<name> (copy)". */
+export function copyDraft(recipe: Recipe): RecipeDraft {
+  return { ...draftOf(recipe), name: `${recipe.name} (copy)` }
 }
 
 /** One message per field that still needs fixing, saying how to fix it. */
@@ -60,6 +68,7 @@ function isWebAddress(text: string): boolean {
 export function validateRecipe(doc: Doc, draft: RecipeDraft): RecipeCheck {
   const name = draft.name.trim()
   const link = draft.link.trim()
+  const notes = draft.notes.trim()
 
   const errors: RecipeErrors = {}
   if (name === '') errors.name = 'Give the recipe a name.'
@@ -88,25 +97,32 @@ export function validateRecipe(doc: Doc, draft: RecipeDraft): RecipeCheck {
       steps: draft.steps.map((step) => step.trim()).filter((step) => step !== ''),
       link: link || null,
       photoId: draft.photoId,
+      ...(notes !== '' && { notes }),
     },
   }
 }
 
-/** Creates the recipe with this id, or updates it. A removed recipe stays removed. */
+/**
+ * Creates the recipe with this id, or updates it. A removed recipe stays removed, and one
+ * that is gone for good stays gone.
+ */
 export function saveRecipe(id: Id, input: RecipeInput): Command {
-  return (doc, ctx) =>
-    putRow(doc, 'recipes', {
+  return (doc, ctx) => {
+    const saved = doc.recipes[id]
+    if (saved !== undefined && isGone(saved)) return doc
+    return putRow(doc, 'recipes', {
       ...input,
       id,
       updatedAt: ctx.stamp,
-      deleted: doc.recipes[id]?.deleted ?? false,
+      deleted: saved?.deleted ?? false,
     })
+  }
 }
 
 function setRemoved(id: Id, deleted: boolean): Command {
   return (doc, ctx) => {
     const recipe = doc.recipes[id]
-    if (recipe === undefined || recipe.deleted === deleted) return doc
+    if (recipe === undefined || isGone(recipe) || recipe.deleted === deleted) return doc
     return putRow(doc, 'recipes', { ...recipe, updatedAt: ctx.stamp, deleted })
   }
 }
@@ -118,6 +134,74 @@ export function removeRecipe(id: Id): Command {
 
 export function restoreRecipe(id: Id): Command {
   return setRemoved(id, false)
+}
+
+/** The recipes that were removed and can still come back, A to Z. */
+export function removedRecipes(doc: Doc): Recipe[] {
+  return Object.values(doc.recipes)
+    .filter((recipe) => recipe.deleted && !isGone(recipe))
+    .toSorted(byName)
+}
+
+/**
+ * Removes a removed recipe for good. This cannot be taken back. Its row stays as a marker that
+ * keeps it gone on every device: the name and main protein stay, so plans that hold the recipe
+ * can still show it and count it, and so does the photo's id, so the photo can be erased
+ * (see photosToErase). Everything else is emptied.
+ */
+export function removeRecipeForGood(id: Id): Command {
+  return (doc, ctx) => {
+    const recipe = doc.recipes[id]
+    if (recipe === undefined || !recipe.deleted || isGone(recipe)) return doc
+    return putRow(doc, 'recipes', {
+      id,
+      updatedAt: ctx.stamp,
+      deleted: true,
+      gone: true,
+      name: recipe.name,
+      mainProteinId: recipe.mainProteinId,
+      otherProteinIds: [],
+      ingredients: [],
+      steps: [],
+      link: null,
+      photoId: recipe.photoId,
+    })
+  }
+}
+
+function photoIds(recipes: Recipe[]): Id[] {
+  return [...new Set(recipes.flatMap((recipe) => recipe.photoId ?? []))]
+}
+
+/** The photos the app still shows: those of every recipe that is not gone for good. */
+export function photosInUse(doc: Doc): Id[] {
+  return photoIds(Object.values(doc.recipes).filter((recipe) => !isGone(recipe)))
+}
+
+/**
+ * The photos to erase from the device and from the synced copy: those of recipes gone for
+ * good, unless another recipe (a copy, say) still shows the same photo.
+ */
+export function photosToErase(doc: Doc): Id[] {
+  const inUse = photosInUse(doc)
+  return photoIds(Object.values(doc.recipes).filter(isGone)).filter((id) => !inUse.includes(id))
+}
+
+/** Text as it is searched: no capitals and no accents, so "jalapeno" finds "Jalapeño". */
+function plain(text: string): string {
+  return text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+}
+
+/**
+ * True when the recipe fits what was typed in the search box: every word typed is found in
+ * its name or in the name of one of its ingredients. An empty search fits every recipe.
+ */
+export function matchesSearch(recipe: Recipe, search: string): boolean {
+  const texts = [recipe.name, ...recipe.ingredients.map(({ name }) => name)].map(plain)
+  return plain(search)
+    .split(/\s+/)
+    .filter((word) => word !== '')
+    .every((word) => texts.some((text) => text.includes(word)))
 }
 
 /** A protein with the recipes that have it as their main protein. */
@@ -148,11 +232,7 @@ export function recipesByProtein(doc: Doc): ProteinRecipes[] {
 const LIST_MARKER = /^(?:[-–—*•▢☐□]|\d+[.)])\s+/u
 
 // The only units an amount may end with. Any other word stays part of the name.
-const UNITS = [
-  'g|grams?|kg|kilograms?|oz|ounces?|lbs?|pounds?',
-  'ml|millilit(?:er|re)s?|l|lit(?:er|re)s?|tsp|teaspoons?|tbsp|tablespoons?|cups?',
-  'cloves?|cans?|tins?|pieces?|slices?|pinch(?:es)?|bunch(?:es)?',
-].join('|')
+const UNITS = MEASURES.map(({ pattern }) => pattern).join('|')
 // 1/2, or a one-character fraction: ¼ ½ ¾ and the rarer ones such as ⅓ and ⅛.
 const FRACTION = String.raw`(?:\d+/\d+|[¼-¾⅐-⅞])`
 // 2, 1.5, a fraction, or a whole number with a fraction: 1 1/2, 1½.

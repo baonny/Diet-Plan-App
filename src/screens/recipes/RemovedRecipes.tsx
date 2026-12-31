@@ -1,20 +1,17 @@
 import { useDispatch, useDoc } from '../../app/store'
-import { restoreRecipe } from '../../core/recipes'
-import type { Id, Recipe } from '../../core/types'
-import { Button } from '../../ui/Button'
-import { Card } from '../../ui/Card'
-import { Section } from '../../ui/Section'
+import { removeRecipeForGood, removedRecipes, restoreRecipe } from '../../core/recipes'
+import type { Recipe } from '../../core/types'
 import { useToast } from '../../ui/useToast'
+import { RemovedList } from '../shared/RemovedList'
 import { recipeCardId } from './elementIds'
-import { PlainList } from './PlainList'
-import { removedRecipes } from './selectors'
 import { useFocusAfterRender } from './useFocusAfterRender'
+import { RECIPE_GONE_FOR_GOOD } from './words'
 
-function restoreButtonId(recipeId: Id): string {
-  return `restore-recipe-${recipeId}`
+function restoreButtonId(recipe: Recipe): string {
+  return `restore-recipe-${recipe.id}`
 }
 
-/** The recipes that were removed, each with a way back. Shows nothing when there are none. */
+/** The recipes that were removed, each with a way back and a way to remove it for good. */
 export function RemovedRecipes() {
   const dispatch = useDispatch()
   const toast = useToast()
@@ -23,7 +20,7 @@ export function RemovedRecipes() {
 
   function restore(recipe: Recipe, neighbour: Recipe | undefined) {
     // The row is about to go: the focus moves to the next one, or follows the recipe to its card.
-    focusAfterRender(neighbour ? restoreButtonId(neighbour.id) : recipeCardId(recipe.id))
+    focusAfterRender(neighbour ? restoreButtonId(neighbour) : recipeCardId(recipe.id))
     const undo = dispatch(restoreRecipe(recipe.id))
     toast({
       message: `${recipe.name} is back`,
@@ -32,26 +29,21 @@ export function RemovedRecipes() {
     })
   }
 
-  if (recipes.length === 0) return null
+  function removeForGood(recipe: Recipe) {
+    dispatch(removeRecipeForGood(recipe.id))
+    toast({ message: `${recipe.name} is gone for good` })
+  }
+
   return (
-    <Section title="Removed recipes" count={recipes.length}>
-      <Card className="py-2">
-        <PlainList className="divide-y divide-line">
-          {recipes.map((recipe, index) => (
-            <li key={recipe.id} className="flex items-center gap-3 py-2">
-              <p className="min-w-0 flex-1 font-bold wrap-anywhere">{recipe.name}</p>
-              <Button
-                id={restoreButtonId(recipe.id)}
-                variant="secondary"
-                aria-label={`Restore ${recipe.name}`}
-                onClick={() => restore(recipe, recipes[index + 1] ?? recipes[index - 1])}
-              >
-                Restore
-              </Button>
-            </li>
-          ))}
-        </PlainList>
-      </Card>
-    </Section>
+    <RemovedList
+      title="Removed recipes"
+      items={recipes}
+      name={(recipe) => recipe.name}
+      restoreId={restoreButtonId}
+      onRestore={restore}
+      onRemoveForGood={removeForGood}
+    >
+      {RECIPE_GONE_FOR_GOOD}
+    </RemovedList>
   )
 }

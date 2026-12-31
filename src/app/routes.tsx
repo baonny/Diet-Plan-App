@@ -1,4 +1,5 @@
 import { createHashRouter } from 'react-router'
+import { DiaryScreen } from '../screens/DiaryScreen'
 import { GroceriesScreen } from '../screens/GroceriesScreen'
 import { HomeScreen } from '../screens/HomeScreen'
 import { NewPlanScreen } from '../screens/NewPlanScreen'
@@ -34,6 +35,8 @@ export const router = createHashRouter([
       { path: '/recipes/new', Component: RecipeFormScreen },
       { path: '/recipes/:recipeId', Component: RecipeScreen },
       { path: '/recipes/:recipeId/edit', Component: RecipeFormScreen },
+      // With a day (2027-01-04), the diary shows that day open.
+      { path: '/diary/:date?', Component: DiaryScreen },
       { path: '/settings', Component: SettingsScreen },
       { path: '/settings/proteins', Component: ProteinsScreen },
       { path: '/settings/sync', Component: SyncScreen },

@@ -69,6 +69,8 @@ export interface Remote {
   readPhoto(id: Id): Promise<Blob | null>
   /** Succeeds quietly when the photo is already there. */
   writePhoto(id: Id, photo: Blob): Promise<void>
+  /** Takes the photo out of the repository. Succeeds quietly when it is not there. */
+  deletePhoto(id: Id): Promise<void>
 }
 
 /** What the screens show about sync. */

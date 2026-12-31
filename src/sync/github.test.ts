@@ -2,6 +2,7 @@ import * as v from 'valibot'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { emptyDoc, putRow } from '../core/doc'
 import { mergeDocs, sameRows } from '../core/merge'
+import { removeRecipe, removeRecipeForGood } from '../core/recipes'
 import type { Doc, Id } from '../core/types'
 import { createSync } from './engine'
 import { checkAccess, createGitHubRemote } from './github'
@@ -73,6 +74,7 @@ interface Call {
 }
 
 const PutBody = v.object({ message: v.string(), content: v.string(), sha: v.optional(v.string()) })
+const DeleteBody = v.object({ message: v.string(), sha: v.string() })
 
 /**
  * An in-memory stand-in for the part of GitHub that sync talks to: the files of one repository.
@@ -112,6 +114,14 @@ function fakeGitHub() {
     return Response.json({ content: { sha } }, { status: current === undefined ? 201 : 200 })
   }
 
+  function remove(path: string, body: v.InferOutput<typeof DeleteBody>): Response {
+    const current = files.get(path)
+    if (current === undefined) return answer(404)
+    if (current.sha !== body.sha) return answer(409)
+    files.delete(path)
+    return Response.json({ content: null })
+  }
+
   const fetchFn: typeof fetch = async (input, init = {}) => {
     const { pathname } = new URL(String(input))
     const headers = new Headers(init.headers)
@@ -130,9 +140,9 @@ function fakeGitHub() {
     }
     if (!pathname.startsWith(`${REPOSITORY}/contents/`)) return answer(404)
     const path = decodeURIComponent(pathname.slice(`${REPOSITORY}/contents/`.length))
-    return method === 'PUT'
-      ? put(path, v.parse(PutBody, JSON.parse(String(init.body))))
-      : get(path, headers.get('Accept'))
+    if (method === 'PUT') return put(path, v.parse(PutBody, JSON.parse(String(init.body))))
+    if (method === 'DELETE') return remove(path, v.parse(DeleteBody, JSON.parse(String(init.body))))
+    return get(path, headers.get('Accept'))
   }
 
   return {
@@ -282,6 +292,72 @@ describe('photos', () => {
     await failed
     expect(github.sent('PUT')).toHaveLength(2)
   })
+
+  test('can be taken out of the repository, leaving the other files alone', async () => {
+    const { github, remote } = setUp()
+    await remote.writeData(docWith('Phở'), null)
+    await remote.writePhoto('photo-1', PHOTO)
+    await remote.writePhoto('photo-2', PHOTO)
+
+    await remote.deletePhoto('photo-1')
+
+    expect(await remote.readPhoto('photo-1')).toBeNull()
+    expect(github.bytes('photos/photo-2.jpg')).toEqual(PHOTO_BYTES)
+    expect((await remote.readData())?.json).toEqual(docWith('Phở'))
+  })
+
+  test('are taken out when they are larger than 1 MB too', async () => {
+    const { github, remote } = setUp()
+    await remote.writePhoto('photo-1', new Blob([new Uint8Array(ONE_MB + 1)]))
+
+    await remote.deletePhoto('photo-1')
+
+    expect(github.bytes('photos/photo-1.jpg')).toBeUndefined()
+  })
+
+  test('taking out one that is not there changes nothing and is fine', async () => {
+    const { github, remote } = setUp()
+
+    await expect(remote.deletePhoto('photo-1')).resolves.toBeUndefined()
+    expect(github.sent('DELETE')).toHaveLength(0)
+  })
+
+  test('taking out one that another device took out at the same moment is fine', async () => {
+    const { github, remote } = setUp()
+    await remote.writePhoto('photo-1', PHOTO)
+    // The photo is still there when it is looked up, and gone when the removal arrives.
+    github.answerNext(() => Response.json({ sha: 'sha-1' }))
+    github.answerNext(() => answer(404))
+
+    await expect(remote.deletePhoto('photo-1')).resolves.toBeUndefined()
+  })
+
+  test('taking one out waits a moment and tries once more when it collides with another write', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { github, remote } = setUp()
+    await remote.writePhoto('photo-1', PHOTO)
+    github.answerNext(() => Response.json({ sha: 'sha-1' }))
+    github.answerNext(() => answer(409))
+
+    const removal = remote.deletePhoto('photo-1')
+    await vi.waitUntil(() => vi.getTimerCount() === 1)
+    expect(github.sent('DELETE')).toHaveLength(1)
+
+    await vi.runAllTimersAsync()
+    await removal
+    expect(github.sent('DELETE')).toHaveLength(2)
+    expect(github.bytes('photos/photo-1.jpg')).toBeUndefined()
+  })
+
+  test('taking one out fails when GitHub refuses it', async () => {
+    const { github, remote } = setUp()
+    await remote.writePhoto('photo-1', PHOTO)
+    github.answerNext(() => Response.json({ sha: 'sha-1' }))
+    github.answerNext(() => answer(500))
+
+    await expect(remote.deletePhoto('photo-1')).rejects.toMatchObject({ failure: 'server' })
+    expect(github.bytes('photos/photo-1.jpg')).toEqual(PHOTO_BYTES)
+  })
 })
 
 describe('failures', () => {
@@ -317,6 +393,7 @@ describe('failures', () => {
       () => remote.writeData(emptyDoc(), null),
       () => remote.readPhoto('photo-1'),
       () => remote.writePhoto('photo-1', PHOTO),
+      () => remote.deletePhoto('photo-1'),
       () => checkAccess(SETTINGS, github.fetchFn),
     ]
 
@@ -406,6 +483,7 @@ describe('every call', () => {
     await remote.readData()
     await remote.writePhoto('photo-1', PHOTO)
     await remote.readPhoto('photo-1')
+    await remote.deletePhoto('photo-1')
 
     expect(github.calls.map((call) => `${call.method} ${call.path}`)).toEqual([
       `GET ${REPOSITORY}`,
@@ -415,13 +493,15 @@ describe('every call', () => {
       `GET ${REPOSITORY}/contents/data.json`,
       `PUT ${REPOSITORY}/contents/photos/photo-1.jpg`,
       `GET ${REPOSITORY}/contents/photos/photo-1.jpg`,
+      `GET ${REPOSITORY}/contents/photos/photo-1.jpg`,
+      `DELETE ${REPOSITORY}/contents/photos/photo-1.jpg`,
     ])
     for (const { method, headers, cache } of github.calls) {
       expect(cache).toBe('no-store')
       expect(headers.get('Authorization')).toBe('Bearer secret-key')
       expect(headers.get('X-GitHub-Api-Version')).toBe('2026-03-10')
       expect([JSON_ANSWER, RAW_ANSWER]).toContain(headers.get('Accept'))
-      expect(headers.get('Content-Type')).toBe(method === 'PUT' ? 'application/json' : null)
+      expect(headers.get('Content-Type')).toBe(method === 'GET' ? null : 'application/json')
       // A browser may not send these three to GitHub.
       expect(headers.has('Cache-Control')).toBe(false)
       expect(headers.has('Pragma')).toBe(false)
@@ -527,7 +607,7 @@ describe('with the sync engine', () => {
       exclusive: (job) => job(),
     })
 
-    return { sync, photos, doc: () => doc }
+    return { sync, photos, doc: () => doc, mergeIn: device.mergeIn }
   }
 
   test('two devices end up with the same data and photos through one repository', async () => {
@@ -566,6 +646,29 @@ describe('with the sync engine', () => {
       // The phone takes in what the Mac added and has nothing new to send.
       'GET /',
       'GET /contents/data.json',
+    ])
+  })
+
+  test('the photo of a recipe removed for good on one device leaves the repository', async () => {
+    const github = fakeGitHub()
+    const phone = fakeDevice(github, docWith('Phở bò', 'photo-1'))
+    phone.photos.set('photo-1', PHOTO)
+    const mac = fakeDevice(github, emptyDoc())
+    await phone.sync.connect(SETTINGS)
+    await mac.sync.connect(SETTINGS)
+    expect(github.bytes('photos/photo-1.jpg')).toEqual(PHOTO_BYTES)
+
+    const ctx = { today: '2027-01-04', newId: () => 'id' }
+    const removed = removeRecipe('pho')(mac.doc(), { ...ctx, stamp: 8 })
+    await mac.mergeIn(removeRecipeForGood('pho')(removed, { ...ctx, stamp: 9 }))
+    await mac.sync.syncNow()
+    await phone.sync.syncNow()
+
+    expect(github.bytes('photos/photo-1.jpg')).toBeUndefined()
+    expect(phone.doc().recipes.pho).toMatchObject({ gone: true, name: 'Phở bò' })
+    expect(phone.sync.getStatus().state).toBe('synced')
+    expect(github.sent('DELETE').map((call) => call.path)).toEqual([
+      `${REPOSITORY}/contents/photos/photo-1.jpg`,
     ])
   })
 })

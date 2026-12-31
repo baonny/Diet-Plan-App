@@ -11,6 +11,7 @@ import { PageHeader } from '../ui/PageHeader'
 import { PlanView } from './plan/PlanView'
 import { countOf } from './plan/planWords'
 import { RowLink } from './plan/RowLink'
+import { TodayFeeling } from './plan/TodayFeeling'
 
 /** The plan to work through now, or the first step towards having one. */
 export function HomeScreen() {
@@ -38,6 +39,7 @@ export function HomeScreen() {
         </ButtonLink>
       }
       notice={<LastPlanLink shown={plan} today={today} />}
+      belowDishes={<TodayFeeling today={today} />}
       extraLink={<RowLink to="/plans" icon={CalendarDays} label="All plans" />}
     />
   )

@@ -1,4 +1,4 @@
-import { BookOpen, CalendarDays, Settings, ShoppingBasket } from 'lucide-react'
+import { BookOpen, CalendarDays, NotebookPen, Settings, ShoppingBasket } from 'lucide-react'
 import { useRef } from 'react'
 import { Link, Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { SyncStatusIcon } from '../screens/settings/SyncStatusIcon'
@@ -9,6 +9,7 @@ const tabs = [
   { to: '/', label: 'Plan', icon: CalendarDays },
   { to: '/recipes', label: 'Recipes', icon: BookOpen },
   { to: '/groceries', label: 'Groceries', icon: ShoppingBasket },
+  { to: '/diary', label: 'Diary', icon: NotebookPen },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]
 
@@ -20,6 +21,14 @@ function isUnder(path: string, base: string): boolean {
 function tabOf(path: string): string | undefined {
   if (isUnder(path, '/plans')) return path.endsWith('/groceries') ? '/groceries' : '/'
   return tabs.find((tab) => (tab.to === '/' ? path === '/' : isUnder(path, tab.to)))?.to
+}
+
+/**
+ * What counts as one screen. A day of the diary opens over the diary, so the two are the same
+ * screen: the diary stays as it is, unfolded months and all, while the day opens and closes.
+ */
+function screenOf(path: string): string {
+  return isUnder(path, '/diary') ? '/diary' : path
 }
 
 /**
@@ -97,8 +106,8 @@ export function AppShell() {
           tabIndex={-1}
           className="mx-auto max-w-content px-4 pt-4 pb-8 outline-none lg:pt-8 lg:pb-12"
         >
-          {/* A new key for each address, so every new screen fades in. */}
-          <div key={pathname} className="animate-fade-in">
+          {/* A new key for each screen, so every new screen fades in. */}
+          <div key={screenOf(pathname)} className="animate-fade-in">
             <Outlet />
           </div>
         </main>

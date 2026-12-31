@@ -1,35 +1,68 @@
-import { live, proteinId } from '../../core/doc'
-import { activeProteins, byName, isProteinNameTaken, sameName } from '../../core/proteins'
-import type { Doc, Id, Protein, Recipe } from '../../core/types'
+import { byRecipeOrder, type RecipeOrder } from '../../core/dishes'
+import { isGone, live, proteinId } from '../../core/doc'
+import { currentPlan, uncookedDishes } from '../../core/plans'
+import {
+  activeProteins,
+  byName,
+  isProteinNameTaken,
+  removedProteins,
+  sameName,
+} from '../../core/proteins'
+import { matchesSearch, recipesByProtein, type ProteinRecipes } from '../../core/recipes'
+import type { Dish, Doc, Id, IsoDate, Protein, Recipe } from '../../core/types'
 
 /*
  * What the recipe and protein screens ask of the data that src/core has no function for yet.
  * Each one is a candidate to move there.
  */
 
-/** The recipe with this id. The id comes from the address, so it can be any text at all. */
-export function findRecipe(doc: Doc, id: string | undefined): Recipe | undefined {
-  return id !== undefined && Object.hasOwn(doc.recipes, id) ? doc.recipes[id] : undefined
+/**
+ * The recipe with this id, unless it was removed for good. The id comes from the address, so
+ * it can be any text at all.
+ */
+export function findRecipe(doc: Doc, id: string | null | undefined): Recipe | undefined {
+  if (id === null || id === undefined || !Object.hasOwn(doc.recipes, id)) return undefined
+  const recipe = doc.recipes[id]
+  return recipe === undefined || isGone(recipe) ? undefined : recipe
 }
 
-/** The recipes that were removed, A to Z. */
-export function removedRecipes(doc: Doc): Recipe[] {
-  return Object.values(doc.recipes)
-    .filter((recipe) => recipe.deleted)
-    .toSorted(byName)
+/** The recipes of a list that fit what is typed in the search box, in the order asked for. */
+export function shownRecipes(
+  doc: Doc,
+  recipes: Recipe[],
+  search: string,
+  order: RecipeOrder,
+): Recipe[] {
+  return recipes
+    .filter((recipe) => matchesSearch(recipe, search))
+    .toSorted(byRecipeOrder(doc, order))
+}
+
+/**
+ * The recipe list as it is shown: under each protein the recipes that fit the search, in the
+ * order asked for. During a search, a protein with no recipe that fits is left out.
+ */
+export function recipeSections(doc: Doc, search: string, order: RecipeOrder): ProteinRecipes[] {
+  const searching = search.trim() !== ''
+  return recipesByProtein(doc)
+    .map(({ protein, recipes }) => ({
+      protein,
+      recipes: shownRecipes(doc, recipes, search, order),
+    }))
+    .filter(({ recipes }) => !searching || recipes.length > 0)
+}
+
+/** The dishes of this recipe that wait to be cooked on the plan in use today. */
+export function waitingDishes(doc: Doc, recipeId: Id, today: IsoDate): Dish[] {
+  const plan = currentPlan(doc, today)
+  if (plan === null) return []
+  return uncookedDishes(doc, plan.id).filter((dish) => dish.recipeId === recipeId)
 }
 
 /** Recipes whose main protein is not in the data at all, so no protein's list shows them. */
 export function recipesWithoutProtein(doc: Doc): Recipe[] {
   return live(doc.recipes)
     .filter((recipe) => doc.proteins[recipe.mainProteinId] === undefined)
-    .toSorted(byName)
-}
-
-/** The proteins that were removed, A to Z. */
-export function removedProteins(doc: Doc): Protein[] {
-  return Object.values(doc.proteins)
-    .filter((protein) => protein.deleted)
     .toSorted(byName)
 }
 

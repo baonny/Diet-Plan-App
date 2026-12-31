@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { markCooked, pickDish, surpriseMe } from './dishes'
 import { emptyDoc, planDishes, putRow } from './doc'
 import { createPlan } from './plans'
-import { removeRecipe, saveRecipe } from './recipes'
+import { removeRecipe, removeRecipeForGood, saveRecipe } from './recipes'
 import type { Command, Doc } from './types'
 import { undoOf } from './undo'
 
@@ -100,5 +100,11 @@ describe('undoOf', () => {
   test('a change that did nothing has nothing to undo', () => {
     const doc = planned()
     expect(apply(doc, undoOf(doc, doc), 10)).toBe(doc)
+  })
+
+  test('removing for good cannot be taken back', () => {
+    const removed = apply(planned(), removeRecipe('stew'), 10)
+    const gone = apply(removed, removeRecipeForGood('stew'), 11)
+    expect(apply(gone, undoOf(removed, gone), 12)).toBe(gone)
   })
 })

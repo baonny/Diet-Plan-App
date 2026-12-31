@@ -93,15 +93,17 @@ describe('planSubtitle', () => {
 })
 
 describe('progressParts', () => {
-  test('counts leftovers as done', () => {
-    expect(progressParts({ days: 7, picked: 7, cooked: 2, leftovers: 1, toCook: 4 }, 0)).toEqual([
-      '3 of 7 done',
-      '4 to cook',
+  const progress = { days: 7, picked: 7, cooked: 2, leftovers: 0, ateOut: 0, toCook: 4 }
+
+  test('counts leftovers and dinners out as done', () => {
+    expect(progressParts({ ...progress, leftovers: 1, ateOut: 1, toCook: 3 }, 0)).toEqual([
+      '4 of 7 done',
+      '3 to cook',
     ])
   })
 
   test('adds what is still to choose', () => {
-    expect(progressParts({ days: 7, picked: 5, cooked: 2, leftovers: 0, toCook: 3 }, 2)).toEqual([
+    expect(progressParts({ ...progress, picked: 5, toCook: 3 }, 2)).toEqual([
       '2 of 7 done',
       '3 to cook',
       '2 still to choose',
@@ -109,7 +111,7 @@ describe('progressParts', () => {
   })
 
   test('does not ask to choose for the dishes that moved on into the next plan', () => {
-    expect(progressParts({ days: 7, picked: 5, cooked: 5, leftovers: 0, toCook: 0 }, 0)).toEqual([
+    expect(progressParts({ ...progress, picked: 5, cooked: 5, toCook: 0 }, 0)).toEqual([
       '5 of 7 done',
       '0 to cook',
     ])
@@ -132,6 +134,21 @@ describe('cookedWords and outcomeWords', () => {
     expect(
       outcomeWords(doc, { kind: 'leftovers', on: '2027-01-05', fromRecipeId: 'stew' }, TODAY),
     ).toBe('Had leftovers of Beef stew on Tue 5 Jan')
+  })
+
+  test('name the dish that was planned when something else was cooked', () => {
+    expect(outcomeWords(doc, { kind: 'cooked', on: TODAY, insteadOf: 'stew' }, TODAY)).toBe(
+      'Cooked today instead of Beef stew',
+    )
+  })
+
+  test('say what was eaten out, when that was written down', () => {
+    expect(outcomeWords(doc, { kind: 'ateOut', on: TODAY, what: null }, TODAY)).toBe(
+      'Ate out today',
+    )
+    expect(outcomeWords(doc, { kind: 'ateOut', on: '2027-01-05', what: 'Sushi' }, TODAY)).toBe(
+      'Ate out on Tue 5 Jan: Sushi',
+    )
   })
 
   test('still read well when the leftovers recipe is missing', () => {

@@ -1,7 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { updateDay } from '../core/diary'
 import { emptyDoc, parseDoc, putRow } from '../core/doc'
-import { mergeDocs, sameRows } from '../core/merge'
-import type { Doc, Id, Recipe } from '../core/types'
+import { addGroceryItem } from '../core/grocery'
+import { latestStamp, mergeDocs, nextStamp, sameRows } from '../core/merge'
+import { removeRecipe, removeRecipeForGood } from '../core/recipes'
+import {
+  SCHEMA_VERSION,
+  type Command,
+  type Doc,
+  type GroceryTick,
+  type Id,
+  type Plan,
+  type Recipe,
+} from '../core/types'
 import { createSync } from './engine'
 import {
   RemoteError,
@@ -14,6 +25,7 @@ import {
 
 const SETTINGS: SyncSettings = { owner: 'ben', repo: 'dinner-data', token: 'secret-key' }
 const START = Date.UTC(2027, 0, 4, 18)
+const TODAY = '2027-01-04'
 const PHOTO = new Blob(['a photo'], { type: 'image/jpeg' })
 
 function deepFreeze<T>(value: T): T {
@@ -100,6 +112,10 @@ function fakeRepository() {
     writePhoto: (id, photo) =>
       call(`writePhoto ${id}`, () => {
         photos.set(id, photo)
+      }),
+    deletePhoto: (id) =>
+      call(`deletePhoto ${id}`, () => {
+        photos.delete(id)
       }),
   }
 
@@ -199,6 +215,12 @@ function fakeDevice(
     doc = deepFreeze(putRow(doc, 'recipes', row))
   }
 
+  /** Makes one of the app's own changes on this device, the way a screen would. */
+  function change(command: Command): void {
+    const ctx = { stamp: nextStamp(latestStamp(doc), Date.now()), today: TODAY, newId: () => 'id' }
+    doc = deepFreeze(command(doc, ctx))
+  }
+
   return {
     sync,
     openTab,
@@ -209,6 +231,7 @@ function fakeDevice(
     doc: () => doc,
     memory: () => memory,
     save,
+    change,
     /** Saves a recipe together with its photo, taken on this device. */
     saveWithPhoto(row: Recipe) {
       if (row.photoId !== null) photos.set(row.photoId, PHOTO)
@@ -457,6 +480,73 @@ describe('one cycle', () => {
     expect(sameRows(repository.doc(), mac.doc())).toBe(true)
   })
 
+  test('notes on a day and an own grocery item travel like every other row', async () => {
+    const repository = fakeRepository()
+    const phone = fakeDevice(repository)
+    const mac = fakeDevice(repository)
+    phone.change(updateDay(TODAY, { feeling: 'bad', bloating: true, note: 'After the takeout' }))
+    phone.change(addGroceryItem('a-plan', 'Kitchen roll'))
+
+    await phone.sync.connect(SETTINGS)
+    await mac.sync.connect(SETTINGS)
+
+    expect(mac.doc().days).toEqual(phone.doc().days)
+    expect(mac.doc().days[TODAY]).toMatchObject({ feeling: 'bad', note: 'After the takeout' })
+    expect(Object.values(mac.doc().groceryItems).map((item) => item.name)).toEqual(['Kitchen roll'])
+    expect(sameRows(repository.doc(), mac.doc())).toBe(true)
+
+    // The newer copy of a day wins, whichever device wrote it.
+    mac.change(updateDay(TODAY, { feeling: 'so-so' }))
+    await mac.sync.syncNow()
+    await phone.sync.syncNow()
+    expect(phone.doc().days[TODAY]).toMatchObject({ feeling: 'so-so', bloating: true })
+  })
+
+  test('a file saved by version 1 of the app is taken in, and saved back as this version', async () => {
+    const repository = fakeRepository()
+    const { groceryItems: _items, days: _days, ...version1 } = emptyDoc()
+    const stew = recipe('stew', 'Beef stew', 5)
+    repository.put(JSON.stringify({ ...version1, schemaVersion: 1, recipes: { stew } }))
+    const phone = fakeDevice(repository)
+    phone.change(updateDay(TODAY, { stomachAche: true }))
+
+    await phone.sync.connect(SETTINGS)
+
+    expect(phone.sync.getStatus()).toEqual({ state: 'synced', at: START })
+    expect(phone.doc().recipes.stew).toEqual(stew)
+    expect(repository.doc().schemaVersion).toBe(SCHEMA_VERSION)
+    expect(sameRows(repository.doc(), phone.doc())).toBe(true)
+  })
+
+  test('grocery ticks of a plan that ended long ago leave the repository too', async () => {
+    const repository = fakeRepository()
+    const longAgo = Date.UTC(2026, 8, 1)
+    const plan: Plan = {
+      id: 'week',
+      updatedAt: longAgo,
+      deleted: false,
+      kind: 'week',
+      startDate: '2026-09-01',
+      groups: [],
+    }
+    const tick: GroceryTick = {
+      id: 'week|onion',
+      updatedAt: longAgo,
+      deleted: false,
+      planId: 'week',
+      key: 'onion',
+    }
+    const old = putRow(putRow(emptyDoc(), 'plans', plan), 'groceryTicks', tick)
+    repository.put(JSON.stringify(putRow(old, 'recipes', recipe('stew', 'Beef stew', START))))
+    const phone = fakeDevice(repository)
+
+    await phone.sync.connect(SETTINGS)
+
+    expect(phone.doc().groceryTicks).toEqual({})
+    expect(repository.doc().groceryTicks).toEqual({})
+    expect(repository.doc().plans.week).toEqual(plan)
+  })
+
   test('when another device saves in the middle of a cycle, the cycle starts over and nothing is lost', async () => {
     const repository = fakeRepository()
     const phone = fakeDevice(repository)
@@ -531,7 +621,7 @@ describe('one cycle', () => {
     { name: 'a file that is not JSON', text: 'Not JSON at all.', reason: 'not-ours' },
     {
       name: 'a file from a newer version of the app',
-      text: JSON.stringify({ ...emptyDoc(), schemaVersion: 2 }),
+      text: JSON.stringify({ ...emptyDoc(), schemaVersion: SCHEMA_VERSION + 1 }),
       reason: 'newer',
     },
     {
@@ -754,6 +844,80 @@ describe('photos', () => {
 
     expect(repository.photos.get('photo-1')).toBe(PHOTO)
     expect(mac.photos.get('photo-1')).toBe(PHOTO)
+  })
+
+  test('of a recipe removed for good are taken out of the repository, once', async () => {
+    const repository = fakeRepository()
+    const phone = fakeDevice(repository)
+    const mac = fakeDevice(repository)
+    phone.saveWithPhoto(recipe('stew', 'Beef stew', 5, 'photo-1'))
+    phone.saveWithPhoto(recipe('curry', 'Tofu curry', 7, 'photo-2'))
+    await phone.sync.connect(SETTINGS)
+    await mac.sync.connect(SETTINGS)
+
+    phone.change(removeRecipe('stew'))
+    phone.change(removeRecipeForGood('stew'))
+    await phone.sync.syncNow()
+
+    expect([...repository.photos.keys()]).toEqual(['photo-2'])
+    expect(repository.doc().recipes.stew).toMatchObject({ gone: true, photoId: 'photo-1' })
+    expect(phone.memory().uploadedPhotoIds).toEqual(['photo-2'])
+
+    // The Mac fetched the photo earlier, so it makes sure too, and finds it gone already.
+    await mac.sync.syncNow()
+    expect(mac.memory().uploadedPhotoIds).toEqual(['photo-2'])
+
+    await phone.sync.syncNow()
+    await mac.sync.syncNow()
+    expect(count(repository, 'deletePhoto photo-1')).toBe(2)
+    expect(count(repository, 'writePhoto photo-1')).toBe(1)
+    expect(count(repository, 'readPhoto photo-1')).toBe(1)
+  })
+
+  test('of a recipe removed for good stay while a copy of the recipe still shows them', async () => {
+    const repository = fakeRepository()
+    const phone = fakeDevice(repository)
+    phone.saveWithPhoto(recipe('stew', 'Beef stew', 5, 'photo-1'))
+    phone.save(recipe('copy', 'Beef stew (copy)', 6, 'photo-1'))
+    await phone.sync.connect(SETTINGS)
+
+    phone.change(removeRecipe('stew'))
+    phone.change(removeRecipeForGood('stew'))
+    await phone.sync.syncNow()
+
+    expect(repository.photos.get('photo-1')).toBe(PHOTO)
+    expect(phone.memory().uploadedPhotoIds).toEqual(['photo-1'])
+  })
+
+  test('of a recipe that was gone for good before its photo was ever sent never go up', async () => {
+    const repository = fakeRepository()
+    const phone = fakeDevice(repository)
+    phone.saveWithPhoto(recipe('stew', 'Beef stew', 5, 'photo-1'))
+    phone.change(removeRecipe('stew'))
+    phone.change(removeRecipeForGood('stew'))
+
+    await phone.sync.connect(SETTINGS)
+
+    expect(repository.calls).toEqual(['readData', 'writeData'])
+  })
+
+  test('that could not be taken out are tried again by the next cycle', async () => {
+    const repository = fakeRepository()
+    const phone = fakeDevice(repository)
+    phone.saveWithPhoto(recipe('stew', 'Beef stew', 5, 'photo-1'))
+    await phone.sync.connect(SETTINGS)
+    phone.change(removeRecipe('stew'))
+    phone.change(removeRecipeForGood('stew'))
+    repository.fail('offline', 'deletePhoto photo-1')
+
+    await phone.sync.syncNow()
+    expect(phone.sync.getStatus()).toEqual({ state: 'offline' })
+    expect(repository.photos.has('photo-1')).toBe(true)
+
+    repository.recover()
+    await phone.sync.syncNow()
+    expect(repository.photos.has('photo-1')).toBe(false)
+    expect(phone.memory().uploadedPhotoIds).toEqual([])
   })
 
   test('are sent again after the repository was emptied or made again', async () => {

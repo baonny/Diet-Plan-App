@@ -12,8 +12,9 @@ import { Card } from '../../ui/Card'
 import { transitions } from '../../ui/motion'
 import { PageHeader, type PageHeaderProps } from '../../ui/PageHeader'
 import { ProgressRing } from '../../ui/ProgressRing'
+import { ChangeDays } from './ChangeDays'
 import { DishLists } from './DishLists'
-import { planCallouts, planSubtitle } from './planWords'
+import { doneDays, planCallouts, planSubtitle } from './planWords'
 import { ProgressWords } from './ProgressWords'
 import { RowLink } from './RowLink'
 
@@ -24,12 +25,14 @@ interface PlanViewProps {
   actions?: ReactNode
   /** A line shown under the header, above the plan itself. */
   notice?: ReactNode
+  /** Shown under the dishes, above the plan's links. */
+  belowDishes?: ReactNode
   /** One more row link after the plan's own. */
   extraLink?: ReactNode
 }
 
 /** A plan being worked through: how far it is, what it still needs, and its dishes to tick off. */
-export function PlanView({ plan, back, actions, notice, extraLink }: PlanViewProps) {
+export function PlanView({ plan, back, actions, notice, belowDishes, extraLink }: PlanViewProps) {
   const doc = useDoc()
   const today = useToday()
   const layoutGroup = useId()
@@ -55,7 +58,7 @@ export function PlanView({ plan, back, actions, notice, extraLink }: PlanViewPro
             <ProgressRing
               size="lg"
               label="Dishes done"
-              value={progress.cooked + progress.leftovers}
+              value={doneDays(progress)}
               max={progress.days}
             />
             <p className="min-w-0 text-lg font-bold">
@@ -84,6 +87,7 @@ export function PlanView({ plan, back, actions, notice, extraLink }: PlanViewPro
           )}
 
           <DishLists plan={plan} today={today} />
+          {belowDishes}
 
           <motion.ul
             role="list"
@@ -101,6 +105,9 @@ export function PlanView({ plan, back, actions, notice, extraLink }: PlanViewPro
             </li>
             <li>
               <RowLink to={`/plans/${plan.id}/pick`} icon={Utensils} label="Choose your food" />
+            </li>
+            <li>
+              <ChangeDays plan={plan} />
             </li>
             {extraLink !== undefined && <li>{extraLink}</li>}
           </motion.ul>

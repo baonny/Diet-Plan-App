@@ -1,9 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { useBlocker, useNavigate, useSearchParams } from 'react-router'
 import { useDispatch, useDoc } from '../../app/store'
-import { saveRecipe, validateRecipe, type RecipeErrors } from '../../core/recipes'
+import {
+  copyDraft,
+  draftOf,
+  saveRecipe,
+  validateRecipe,
+  type RecipeErrors,
+} from '../../core/recipes'
 import type { Recipe } from '../../core/types'
 import { useToast } from '../../ui/useToast'
+import { recipePath } from '../shared/cameFrom'
 import {
   isChanged,
   startDraft,
@@ -23,8 +30,12 @@ function showField(field: HTMLElement | null) {
   control?.scrollIntoView({ block: 'center' })
 }
 
-/** What the recipe form holds and does: what was typed, what is wrong with it, and saving it. */
-export function useRecipeForm(recipe: Recipe | undefined) {
+/**
+ * What the recipe form holds and does: what was typed, what is wrong with it, and saving it.
+ * `recipe` is the one being changed. Without it the form makes a new recipe, which starts as
+ * a copy of `copyOf` when that is given.
+ */
+export function useRecipeForm(recipe: Recipe | undefined, copyOf?: Recipe) {
   const doc = useDoc()
   const dispatch = useDispatch()
   const toast = useToast()
@@ -35,7 +46,8 @@ export function useRecipeForm(recipe: Recipe | undefined) {
   const [id] = useState(() => recipe?.id ?? crypto.randomUUID())
   const [start] = useState(() => {
     const wanted = searchParams.get('protein') ?? ''
-    return startDraft(recipe, doc.proteins[wanted]?.deleted === false ? wanted : '')
+    const draft = recipe === undefined && copyOf !== undefined ? copyDraft(copyOf) : draftOf(recipe)
+    return startDraft(draft, doc.proteins[wanted]?.deleted === false ? wanted : '')
   })
   const [draft, setDraft] = useState(start)
   const photo = useChosenPhoto()
@@ -113,7 +125,8 @@ export function useRecipeForm(recipe: Recipe | undefined) {
     const undo = dispatch(saveRecipe(id, { ...check.input, photoId }))
     toast({ message: 'Recipe saved', tone: 'success', action: { label: 'Undo', onAction: undo } })
     mayLeave.current = true
-    void navigate(`/recipes/${id}`, { replace: true })
+    // Back on the recipe's page still leads to the screen it was opened from.
+    void navigate(recipePath(id, searchParams.get('from')), { replace: true })
   }
 
   return {

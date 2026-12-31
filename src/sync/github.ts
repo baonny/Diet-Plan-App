@@ -24,6 +24,7 @@ function photoFile(id: Id): string {
 /** The parts of GitHub's answers that sync relies on. */
 const FileAnswer = v.object({ sha: v.string(), content: v.string(), encoding: v.string() })
 const WrittenAnswer = v.object({ content: v.object({ sha: v.string() }) })
+const ShaAnswer = v.object({ sha: v.string() })
 const RepositoryAnswer = v.object({
   private: v.boolean(),
   permissions: v.optional(v.object({ push: v.boolean() })),
@@ -114,12 +115,20 @@ function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-/** The two kinds of call sync makes to one repository. Paths start at the repository. */
+/** Another write can reach the repository at the same moment (409). One more try is enough. */
+async function tryTwice(send: () => Promise<Response>): Promise<Response> {
+  const response = await send()
+  if (response.status !== 409) return response
+  await wait(RETRY_WAIT_MS)
+  return send()
+}
+
+/** The kinds of call sync makes to one repository. Paths start at the repository. */
 function repository({ owner, repo, token }: SyncSettings, fetchFn: typeof fetch) {
   const root = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`
 
   async function send(
-    method: 'GET' | 'PUT',
+    method: 'GET' | 'PUT' | 'DELETE',
     path: string,
     accept: string,
     body?: object,
@@ -149,12 +158,13 @@ function repository({ owner, repo, token }: SyncSettings, fetchFn: typeof fetch)
   return {
     get: (path: string, accept = JSON_ANSWER) => send('GET', path, accept),
     put: (path: string, body: object) => send('PUT', path, JSON_ANSWER, body),
+    remove: (path: string, body: object) => send('DELETE', path, JSON_ANSWER, body),
   }
 }
 
 /** The synced copy in a private GitHub repository: data.json and photos/<id>.jpg. */
 export function createGitHubRemote(settings: SyncSettings, fetchFn: typeof fetch = fetch): Remote {
-  const { get, put } = repository(settings, fetchFn)
+  const { get, put, remove } = repository(settings, fetchFn)
 
   return {
     async readData() {
@@ -192,14 +202,20 @@ export function createGitHubRemote(settings: SyncSettings, fetchFn: typeof fetch
         message: 'Add a recipe photo',
         content: toBase64(new Uint8Array(await photo.arrayBuffer())),
       }
-      let response = await put(photoFile(id), body)
-      if (response.status === 409) {
-        // Another write reached the repository at the same moment. One more try is enough.
-        await wait(RETRY_WAIT_MS)
-        response = await put(photoFile(id), body)
-      }
+      const response = await tryTwice(() => put(photoFile(id), body))
       // 422 means the photo is already there, which is all that was wanted.
       if (response.status !== 422) expectOk(response)
+    },
+
+    async deletePhoto(id) {
+      // GitHub only removes a file when told which version of it is meant.
+      const found = await get(photoFile(id))
+      // 404, here and below, means the photo is not there, which is all that was wanted.
+      if (found.status === 404) return
+      const { sha } = await answerOf(expectOk(found), ShaAnswer)
+      const body = { message: 'Remove a recipe photo', sha }
+      const response = await tryTwice(() => remove(photoFile(id), body))
+      if (response.status !== 404) expectOk(response)
     },
   }
 }

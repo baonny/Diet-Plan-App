@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { openDB } from 'idb'
 import { afterEach, describe, expect, test } from 'vitest'
 import { emptyDoc, putRow } from '../core/doc'
-import type { Doc, Recipe } from '../core/types'
+import { SCHEMA_VERSION, type Doc, type Recipe } from '../core/types'
 import type { SyncMemory } from '../sync/ports'
 import { openDb, type Db } from './db'
 
@@ -117,7 +117,7 @@ describe('the saved data', () => {
   test('data this version cannot read is refused and left untouched', async () => {
     const name = freshName()
     const db = await open(name)
-    const fromANewerVersion = { ...emptyDoc(), schemaVersion: 2 }
+    const fromANewerVersion = { ...emptyDoc(), schemaVersion: SCHEMA_VERSION + 1 }
     await writeRaw(name, 'doc', fromANewerVersion)
 
     await expect(db.readDoc()).rejects.toThrow('could not be read')
@@ -125,6 +125,21 @@ describe('the saved data', () => {
       'could not be read',
     )
     expect(await readRaw(name, 'doc')).toEqual(fromANewerVersion)
+  })
+
+  test('data saved by version 1 of the app opens, and is saved back as this version', async () => {
+    const name = freshName()
+    const { app, proteins, recipes, plans, dishes, groceryTicks } = docWith(recipe('a', 'Stew', 5))
+    const version1 = { app, schemaVersion: 1, proteins, recipes, plans, dishes, groceryTicks }
+    const db = await open(name)
+    await writeRaw(name, 'doc', version1)
+
+    expect(await db.readDoc()).toEqual(docWith(recipe('a', 'Stew', 5)))
+
+    const saved = await db.mergeAndSave(docWith(recipe('b', 'Curry', 7)))
+    expect(recipeNames(saved)).toEqual(['Curry', 'Stew'])
+    expect(await readRaw(name, 'doc')).toEqual(saved)
+    expect(saved.schemaVersion).toBe(SCHEMA_VERSION)
   })
 })
 
@@ -138,6 +153,18 @@ describe('photos', () => {
     expect(photo?.type).toBe('image/jpeg')
     expect(await photo?.text()).toBe('stew')
     expect(await db.listPhotoIds()).toEqual(['p1', 'p2'])
+  })
+
+  test('can be erased, and erasing one that is not there does nothing', async () => {
+    const db = await open(freshName())
+    await db.putPhoto('p1', new Blob(['stew']))
+    await db.putPhoto('p2', new Blob(['curry']))
+
+    await db.deletePhoto('p1')
+    await db.deletePhoto('missing')
+
+    expect(await db.getPhoto('p1')).toBeUndefined()
+    expect(await db.listPhotoIds()).toEqual(['p2'])
   })
 
   test('a photo that was never saved is undefined', async () => {

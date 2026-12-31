@@ -1,21 +1,36 @@
+import { Dices } from 'lucide-react'
 import { useState } from 'react'
 import { useParams } from 'react-router'
-import { useDoc } from '../app/store'
+import { useDispatch, useDoc, useStore } from '../app/store'
 import { useToday } from '../app/today'
-import { carriedDishes } from '../core/dishes'
+import {
+  carriedDishes,
+  freeGroups,
+  pickableRecipes,
+  surpriseAll,
+  type RecipeOrder,
+} from '../core/dishes'
 import { findPlan, leftToChoose, planLabel, planProgress } from '../core/plans'
+import type { Plan } from '../core/types'
 import { BottomBar } from '../ui/BottomBar'
+import { Button } from '../ui/Button'
 import { ButtonLink } from '../ui/ButtonLink'
 import { PageHeader } from '../ui/PageHeader'
+import { useToast } from '../ui/useToast'
 import { PlanNotFound } from './plan/PlanNotFound'
 import { CarriedOver } from './setup/CarriedOver'
 import { PickGroup } from './setup/PickGroup'
+import { count, surpriseAllOffWords } from './setup/words'
+import { RecipeOrderChoice } from './shared/RecipeOrderChoice'
+import { RecipeSearch } from './shared/RecipeSearch'
 
 /** Choose your food: fills the protein groups of a saved plan. Every tap is saved at once. */
 export function PickScreen() {
   const { planId } = useParams()
   const doc = useDoc()
   const today = useToday()
+  const [search, setSearch] = useState('')
+  const [order, setOrder] = useState<RecipeOrder>('name')
   // The last change in words, read out by screen readers.
   const [announcement, setAnnouncement] = useState('')
 
@@ -36,10 +51,22 @@ export function PickScreen() {
       />
 
       <div className="flex flex-col gap-6">
-        <p className="text-ink-muted">Tap a dish to add it. Tap again to have it twice.</p>
+        <div className="flex flex-col gap-3">
+          <p className="text-ink-muted">Tap a dish to add it. Tap again to have it twice.</p>
+          <RecipeSearch value={search} onChange={setSearch} />
+          <RecipeOrderChoice value={order} onChange={setOrder} />
+          <SurpriseAll plan={plan} onAnnounce={setAnnouncement} />
+        </div>
         {carried.length > 0 && <CarriedOver dishes={carried} />}
         {plan.groups.map((group) => (
-          <PickGroup key={group.id} plan={plan} group={group} onAnnounce={setAnnouncement} />
+          <PickGroup
+            key={group.id}
+            plan={plan}
+            group={group}
+            search={search}
+            order={order}
+            onAnnounce={setAnnouncement}
+          />
         ))}
       </div>
       <p role="status" className="sr-only">
@@ -60,5 +87,45 @@ export function PickScreen() {
         </div>
       </BottomBar>
     </>
+  )
+}
+
+interface SurpriseAllProps {
+  plan: Plan
+  /** Called with a sentence about the change, for screen readers. */
+  onAnnounce: (message: string) => void
+}
+
+/** "Surprise me" for every group at once: fills all the free days with random recipes. */
+function SurpriseAll({ plan, onAnnounce }: SurpriseAllProps) {
+  const doc = useDoc()
+  const dispatch = useDispatch()
+  const { getDoc } = useStore()
+  const toast = useToast()
+  const free = freeGroups(doc, plan.id)
+  const off = surpriseAllOffWords(
+    free.length,
+    free.some((group) => pickableRecipes(doc, group).length > 0),
+  )
+
+  function surprise() {
+    const before = planProgress(doc, plan).picked
+    const undo = dispatch(surpriseAll(plan.id, Math.random))
+    const message = `Added ${count(planProgress(getDoc(), plan).picked - before, 'dish', 'dishes')}`
+    toast({ message, action: { label: 'Undo', onAction: undo } })
+    onAnnounce(`${message}.`)
+  }
+
+  return (
+    <Button
+      variant="secondary"
+      icon={Dices}
+      className="self-start"
+      disabled={off !== undefined}
+      disabledReason={off}
+      onClick={surprise}
+    >
+      Surprise me for everything
+    </Button>
   )
 }
