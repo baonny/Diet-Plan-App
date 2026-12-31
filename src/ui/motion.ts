@@ -28,4 +28,6 @@ export const transitions = {
   dialogOut: { duration: 0.13, ease: 'easeIn' },
   toastIn: { duration: 0.3, ease: 'easeOut' },
   toastOut: { duration: 0.2, ease: 'easeIn' },
+  /** A list row, and what sits under it, moving to a new place. No spring: over a long way it would overshoot. */
+  rowMove: { duration: 0.3, ease: 'easeInOut' },
 } satisfies Record<string, Transition>

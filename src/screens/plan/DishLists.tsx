@@ -7,11 +7,11 @@ import type { Command, Dish, Id, IsoDate, Plan } from '../../core/types'
 import { ButtonLink } from '../../ui/ButtonLink'
 import { Card } from '../../ui/Card'
 import { EmptyState } from '../../ui/EmptyState'
+import { transitions } from '../../ui/motion'
 import { Section } from '../../ui/Section'
 import { useToast } from '../../ui/useToast'
 import { DishRow } from './DishRow'
 import { placeOf, recipeName, type Place } from './dishOrder'
-import { glide } from './glide'
 import { LeftoversSheet } from './LeftoversSheet'
 import { useHeldLists } from './useHeldLists'
 
@@ -20,25 +20,17 @@ function focusRow(dishId: Id) {
   document.querySelector<HTMLElement>(`${row} :is(input, a, button)`)?.focus()
 }
 
-/** Section keeps its heading to itself, so it is looked up and made able to take the focus. */
-function focusHeading(section: HTMLElement | null) {
-  const heading = section?.querySelector('h2')
-  if (heading == null) return
-  heading.tabIndex = -1
-  heading.focus()
-}
-
 /** The "To cook" and "Done" lists of a plan, and the ways to move a dish between them. */
 export function DishLists({ plan, today }: { plan: Plan; today: IsoDate }) {
   const doc = useDoc()
   const dispatch = useDispatch()
   const toast = useToast()
-  const toCookSection = useRef<HTMLDivElement>(null)
-  const doneSection = useRef<HTMLDivElement>(null)
+  const toCookHeading = useRef<HTMLHeadingElement>(null)
+  const doneHeading = useRef<HTMLHeadingElement>(null)
   // A row that leaves its list while it has the keyboard focus hands the focus on.
   const { sorted, shown, arrived, hold } = useHeldLists(plan.id, (focus) => {
-    if (focus === 'toCook') focusHeading(toCookSection.current)
-    else if (focus === 'done') focusHeading(doneSection.current)
+    if (focus === 'toCook') toCookHeading.current?.focus()
+    else if (focus === 'done') doneHeading.current?.focus()
     else if (focus !== null) focusRow(focus.id)
   })
   // The dish the leftovers sheet asks about. Kept while the sheet closes, so its title stays.
@@ -94,8 +86,12 @@ export function DishLists({ plan, today }: { plan: Plan; today: IsoDate }) {
   return (
     <>
       {(shown.toCook.length > 0 || nothingChosen) && (
-        <motion.div ref={toCookSection} layout="position" transition={glide}>
-          <Section title="To cook" count={nothingChosen ? undefined : sorted.toCook.length}>
+        <motion.div layout="position" transition={transitions.rowMove}>
+          <Section
+            title="To cook"
+            headingRef={toCookHeading}
+            count={nothingChosen ? undefined : sorted.toCook.length}
+          >
             {nothingChosen ? (
               <Card>
                 <EmptyState
@@ -112,8 +108,8 @@ export function DishLists({ plan, today }: { plan: Plan; today: IsoDate }) {
         </motion.div>
       )}
       {shown.done.length > 0 && (
-        <motion.div ref={doneSection} layout="position" transition={glide}>
-          <Section title="Done" count={sorted.done.length}>
+        <motion.div layout="position" transition={transitions.rowMove}>
+          <Section title="Done" headingRef={doneHeading} count={sorted.done.length}>
             {rows('done')}
           </Section>
         </motion.div>

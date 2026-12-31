@@ -26,7 +26,8 @@ function lifetime(toast: ToastOptions): number | null {
 
 /**
  * Holds the toasts and shows them over whatever is inside it: bottom-centre above the tab bar
- * on phones, bottom-right on desktop, the newest in front. See useToast.
+ * on phones, bottom-right on desktop, the newest in front, and always clear of a screen's
+ * BottomBar. See useToast.
  */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([])
@@ -47,7 +48,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         role="region"
         aria-label="Notifications"
-        className="pointer-events-none fixed inset-x-4 bottom-[calc(var(--spacing-tab-bar)+env(safe-area-inset-bottom)+0.75rem)] z-40 mx-auto max-w-sm lg:right-6 lg:bottom-6 lg:left-auto lg:mx-0 lg:w-full"
+        className="pointer-events-none fixed inset-x-4 bottom-[calc(var(--spacing-tab-bar)+env(safe-area-inset-bottom)+var(--bottom-bar,0px)+0.75rem)] z-40 mx-auto max-w-sm lg:right-6 lg:bottom-[calc(var(--bottom-bar,0px)+1.5rem)] lg:left-auto lg:mx-0 lg:w-full"
       >
         <AnimatePresence>
           {toasts.map((item, index) => (

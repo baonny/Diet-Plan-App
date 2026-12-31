@@ -9,9 +9,9 @@ import { Button } from '../../ui/Button'
 import { Card } from '../../ui/Card'
 import { Checkbox } from '../../ui/Checkbox'
 import { Chip } from '../../ui/Chip'
-import { BottomBar } from './BottomBar'
+import { BottomBar } from '../../ui/BottomBar'
+import { Section } from '../../ui/Section'
 import { dishRows } from './dishRows'
-import { StepSection } from './StepSection'
 import { carryWords } from './words'
 
 /** What becomes of the dishes the plan before never cooked, once the new plan is created. */
@@ -64,7 +64,7 @@ export function CarryOverStep({
   return (
     <>
       <div className="flex animate-fade-in flex-col gap-4">
-        <StepSection title={`Dishes you didn't cook in ${planLabel(from)}`} headingRef={headingRef}>
+        <Section title={`Dishes you didn't cook in ${planLabel(from)}`} headingRef={headingRef}>
           {!ended && (
             <Banner>
               That plan runs until {formatDay(planLastDay(from))}, so you may still cook these.
@@ -108,7 +108,7 @@ export function CarryOverStep({
             Ticked dishes move into the new plan and each uses one of its {room} days. The others
             are taken off the old plan.
           </p>
-        </StepSection>
+        </Section>
       </div>
 
       <BottomBar endsContentOnDesktop>

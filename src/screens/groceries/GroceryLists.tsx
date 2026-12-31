@@ -1,5 +1,5 @@
-import { LayoutGroup, motion, type Transition } from 'motion/react'
-import { useRef, useState } from 'react'
+import { LayoutGroup, motion } from 'motion/react'
+import { useRef, useState, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 import { useDispatch } from '../../app/store'
 import { setGroceryTick, type GroceryLine } from '../../core/grocery'
@@ -7,43 +7,31 @@ import type { Id } from '../../core/types'
 import { Banner } from '../../ui/Banner'
 import { Checkbox } from '../../ui/Checkbox'
 import { cx } from '../../ui/cx'
+import { transitions } from '../../ui/motion'
 import { Section } from '../../ui/Section'
 import { lineNote } from './lineNote'
 
 type Toggle = (line: GroceryLine, box: HTMLInputElement) => void
 
-// A line can travel the length of the list, so it eases into its place. The app's springs
-// would carry it a good way past and back.
-const MOVE: Transition = { duration: 0.3, ease: 'easeInOut' }
-
-/**
- * Gives the keyboard focus to a line's tick box. With no line it goes to the heading of the
- * one section that is left. Section keeps its heading to itself, so it is looked up on the page.
- */
-function moveFocus(lists: HTMLElement, line: GroceryLine | undefined) {
-  if (line !== undefined) {
-    lists.querySelector<HTMLElement>(`input[data-line="${CSS.escape(line.key)}"]`)?.focus()
-    return
-  }
-  const heading = lists.querySelector('h2')
-  if (heading === null) return
-  heading.tabIndex = -1
-  heading.focus()
+/** Gives the keyboard focus to a line's tick box. */
+function focusLine(lists: HTMLElement, line: GroceryLine) {
+  lists.querySelector<HTMLElement>(`input[data-line="${CSS.escape(line.key)}"]`)?.focus()
 }
 
 interface LineSectionProps {
   title: string
+  headingRef: Ref<HTMLHeadingElement>
   lines: GroceryLine[]
   /** The key of the line that moved last. */
   moved: string | undefined
   onToggle: Toggle
 }
 
-function LineSection({ title, lines, moved, onToggle }: LineSectionProps) {
+function LineSection({ title, headingRef, lines, moved, onToggle }: LineSectionProps) {
   return (
     // The whole section slides when the list above it grows or shrinks.
-    <motion.div layout="position" transition={MOVE}>
-      <Section title={title} count={lines.length}>
+    <motion.div layout="position" transition={transitions.rowMove}>
+      <Section title={title} headingRef={headingRef} count={lines.length}>
         <ul>
           {lines.map((line) => (
             <motion.li
@@ -51,7 +39,7 @@ function LineSection({ title, lines, moved, onToggle }: LineSectionProps) {
               // The same id in both lists, so a line that changes list travels there from where it was.
               layoutId={line.key}
               layout="position"
-              transition={MOVE}
+              transition={transitions.rowMove}
               // Every line hides what is behind it, and the one on the move is in front, so it
               // slides over the lines it passes instead of through them.
               className={cx(
@@ -87,6 +75,8 @@ interface GroceryListsProps {
 export function GroceryLists({ planId, lines }: GroceryListsProps) {
   const dispatch = useDispatch()
   const lists = useRef<HTMLDivElement>(null)
+  const toBuyHeading = useRef<HTMLHeadingElement>(null)
+  const basketHeading = useRef<HTMLHeadingElement>(null)
   const [moved, setMoved] = useState<string>()
   const toBuy = lines.filter((line) => !line.ticked)
   const inBasket = lines.filter((line) => line.ticked)
@@ -105,7 +95,10 @@ export function GroceryLists({ planId, lines }: GroceryListsProps) {
       setMoved(line.key)
       dispatch(setGroceryTick(planId, line.key, !line.ticked))
     })
-    if (followsFocus && lists.current !== null) moveFocus(lists.current, neighbour)
+    if (!followsFocus || lists.current === null) return
+    if (neighbour !== undefined) focusLine(lists.current, neighbour)
+    // The list is empty and gone: the heading of the one that is left takes the focus.
+    else (toBuyHeading.current ?? basketHeading.current)?.focus()
   }
 
   return (
@@ -123,10 +116,22 @@ export function GroceryLists({ planId, lines }: GroceryListsProps) {
       <LayoutGroup id={planId}>
         <div className="flex flex-col gap-4">
           {toBuy.length > 0 && (
-            <LineSection title="To buy" lines={toBuy} moved={moved} onToggle={toggle} />
+            <LineSection
+              title="To buy"
+              headingRef={toBuyHeading}
+              lines={toBuy}
+              moved={moved}
+              onToggle={toggle}
+            />
           )}
           {inBasket.length > 0 && (
-            <LineSection title="In the basket" lines={inBasket} moved={moved} onToggle={toggle} />
+            <LineSection
+              title="In the basket"
+              headingRef={basketHeading}
+              lines={inBasket}
+              moved={moved}
+              onToggle={toggle}
+            />
           )}
         </div>
       </LayoutGroup>

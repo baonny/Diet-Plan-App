@@ -7,7 +7,7 @@ import { planLabel, planProgress } from '../core/plans'
 import { ButtonLink } from '../ui/ButtonLink'
 import { EmptyState } from '../ui/EmptyState'
 import { PageHeader } from '../ui/PageHeader'
-import { BottomBar } from './setup/BottomBar'
+import { BottomBar } from '../ui/BottomBar'
 import { CarriedOver } from './setup/CarriedOver'
 import { PickGroup } from './setup/PickGroup'
 

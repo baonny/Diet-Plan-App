@@ -10,12 +10,12 @@ import { ButtonLink } from '../../ui/ButtonLink'
 import { Card } from '../../ui/Card'
 import { EmptyState } from '../../ui/EmptyState'
 import { AddEitherOrGroup } from './AddEitherOrGroup'
-import { BottomBar } from './BottomBar'
+import { BottomBar } from '../../ui/BottomBar'
+import { Section } from '../../ui/Section'
 import { DaysCounter } from './DaysCounter'
 import { DaysRow } from './DaysRow'
 import { LastPlanNote } from './LastPlanNote'
 import { isEitherOr } from './rows'
-import { StepSection } from './StepSection'
 import { count } from './words'
 
 interface ProteinsStepProps {
@@ -76,7 +76,7 @@ export function ProteinsStep({
   return (
     <>
       <div className="flex animate-fade-in flex-col gap-4">
-        <StepSection title="How many days of each protein?" headingRef={headingRef}>
+        <Section title="How many days of each protein?" headingRef={headingRef}>
           <p className="text-ink-muted">
             {count(days - carried, 'dinner')} to share out
             {carried > 0 && ` (${carried} ${carried === 1 ? 'is' : 'are'} carried over)`}
@@ -117,7 +117,7 @@ export function ProteinsStep({
             days={Math.max(left, 1)}
             onAdd={(group) => onRows([...rows, group])}
           />
-        </StepSection>
+        </Section>
       </div>
 
       <BottomBar endsContentOnDesktop>

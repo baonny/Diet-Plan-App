@@ -9,10 +9,10 @@ import { Checkbox } from '../../ui/Checkbox'
 import { Chip } from '../../ui/Chip'
 import { cx } from '../../ui/cx'
 import { IconButton } from '../../ui/IconButton'
+import { transitions } from '../../ui/motion'
 import { PhotoFrame } from '../../ui/PhotoFrame'
 import { RecipePhoto } from '../shared/RecipePhoto'
 import { recipeName } from './dishOrder'
-import { glide } from './glide'
 import { outcomeWords } from './planWords'
 
 interface DishRowProps {
@@ -83,7 +83,7 @@ export function DishRow({
       layout="position"
       // The same id in both lists, so a row that changes list travels there from where it was.
       layoutId={dish.id}
-      transition={glide}
+      transition={transitions.rowMove}
       data-dish={dish.id}
       className={inFront ? 'relative z-10' : undefined}
     >

@@ -114,7 +114,7 @@ export function PickGroup({ plan, group, onAnnounce }: PickGroupProps) {
             <ButtonLink
               id={addRecipeId}
               variant="secondary"
-              to={`/recipes/new?protein=${group.proteinIds[0]}`}
+              to={`/recipes/new?protein=${encodeURIComponent(group.proteinIds[0] ?? '')}`}
             >
               Add a recipe
             </ButtonLink>

@@ -9,10 +9,10 @@ import type { Plan } from '../../core/types'
 import { Banner } from '../../ui/Banner'
 import { ButtonLink } from '../../ui/ButtonLink'
 import { Card } from '../../ui/Card'
+import { transitions } from '../../ui/motion'
 import { PageHeader, type PageHeaderProps } from '../../ui/PageHeader'
 import { ProgressRing } from '../../ui/ProgressRing'
 import { DishLists } from './DishLists'
-import { glide } from './glide'
 import { planCallouts, planSubtitle } from './planWords'
 import { ProgressWords } from './ProgressWords'
 import { RowLink } from './RowLink'
@@ -88,7 +88,7 @@ export function PlanView({ plan, back, actions, notice, extraLink }: PlanViewPro
           <motion.ul
             role="list"
             layout="position"
-            transition={glide}
+            transition={transitions.rowMove}
             className="flex flex-col gap-2"
           >
             <li>

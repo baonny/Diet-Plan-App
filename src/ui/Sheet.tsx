@@ -105,7 +105,10 @@ export function Sheet({ open, onClose, title, children, footer }: SheetProps) {
             exit={{ ...shape.hidden, transition: shape.exit }}
           >
             <header className="flex items-center gap-2 pt-2 pr-2 pl-5">
-              <h2 id={titleId} className="min-w-0 flex-1 text-xl font-extrabold text-balance">
+              <h2
+                id={titleId}
+                className="min-w-0 flex-1 text-xl font-extrabold text-balance wrap-anywhere"
+              >
                 {title}
               </h2>
               <IconButton icon={X} aria-label="Close" onClick={onClose} />

@@ -2,11 +2,12 @@ import { useParams } from 'react-router'
 import { useDoc } from '../app/store'
 import { activeProteins } from '../core/proteins'
 import type { Recipe } from '../core/types'
+import { BottomBar } from '../ui/BottomBar'
 import { Button } from '../ui/Button'
+import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { PageHeader } from '../ui/PageHeader'
 import { TextArea } from '../ui/TextArea'
 import { TextField } from '../ui/TextField'
-import { DiscardChangesDialog } from './recipes/DiscardChangesDialog'
 import { IngredientsField } from './recipes/IngredientsField'
 import { PhotoField } from './recipes/PhotoField'
 import { AlsoContainsField, MainProteinField } from './recipes/ProteinFields'
@@ -93,25 +94,28 @@ function RecipeForm({ recipe }: { recipe: Recipe | undefined }) {
           onChange={(event) => set({ steps: event.target.value.split('\n') })}
         />
 
-        {/* A bar above the tabs on phones; the last thing in the form on desktop. */}
-        <div className="fixed inset-x-0 bottom-[calc(var(--spacing-tab-bar)+env(safe-area-inset-bottom))] z-10 border-t border-line bg-surface pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] lg:static lg:border-0 lg:bg-transparent">
-          <div className="mx-auto max-w-content px-4 py-3 lg:p-0">
-            <Button
-              className="w-full max-w-160 lg:w-auto"
-              loading={form.saving}
-              onClick={() => void form.save()}
-            >
-              Save recipe
-            </Button>
-          </div>
-        </div>
+        <BottomBar endsContentOnDesktop>
+          <Button
+            className="w-full max-w-160 lg:w-auto"
+            loading={form.saving}
+            onClick={() => void form.save()}
+          >
+            Save recipe
+          </Button>
+        </BottomBar>
       </div>
 
-      <DiscardChangesDialog
+      <ConfirmDialog
         open={form.askingToLeave}
-        onKeepEditing={form.keepEditing}
-        onDiscard={form.discardChanges}
-      />
+        title="Discard your changes?"
+        cancelLabel="Keep editing"
+        confirmLabel="Discard changes"
+        destructive
+        onCancel={form.keepEditing}
+        onConfirm={form.discardChanges}
+      >
+        What you changed in this recipe has not been saved.
+      </ConfirmDialog>
     </>
   )
 }

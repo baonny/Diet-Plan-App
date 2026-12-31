@@ -25,7 +25,7 @@ export function PageHeader({ title, subtitle, back, actions }: PageHeaderProps) 
         </Link>
       )}
       <div className="min-w-0 flex-1 py-1.5">
-        <h1 className="text-2xl leading-8 font-extrabold text-balance lg:text-3xl lg:leading-9">
+        <h1 className="text-2xl leading-8 font-extrabold text-balance wrap-anywhere lg:text-3xl lg:leading-9">
           {title}
         </h1>
         {subtitle !== undefined && <p className="text-ink-muted">{subtitle}</p>}

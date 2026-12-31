@@ -7,10 +7,10 @@ import { Banner } from '../../ui/Banner'
 import { Button } from '../../ui/Button'
 import { cx } from '../../ui/cx'
 import { Field, fieldInput } from '../../ui/Field'
+import { Section } from '../../ui/Section'
 import { SegmentedControl } from '../../ui/SegmentedControl'
-import { BottomBar } from './BottomBar'
+import { BottomBar } from '../../ui/BottomBar'
 import { canStartOn, FIRST_START, LAST_START } from './startDate'
-import { StepSection } from './StepSection'
 import { count } from './words'
 
 const LENGTHS: { value: PlanKind; label: string }[] = [
@@ -46,14 +46,14 @@ export function DatesStep({
   return (
     <>
       <div className="flex animate-fade-in flex-col gap-4">
-        <StepSection title="How long is this plan?" headingRef={headingRef}>
+        <Section title="How long is this plan?" headingRef={headingRef}>
           <SegmentedControl label="Plan length" options={LENGTHS} value={kind} onChange={onKind} />
           <p className="text-ink-muted">
             {kind === 'week' ? '7 dinners' : 'One dinner a day until the same date next month'}
           </p>
-        </StepSection>
+        </Section>
 
-        <StepSection title="When does it start?">
+        <Section title="When does it start?">
           <Field
             label="Start date"
             error={
@@ -85,7 +85,7 @@ export function DatesStep({
               both stay.
             </Banner>
           )}
-        </StepSection>
+        </Section>
       </div>
 
       <BottomBar endsContentOnDesktop>

@@ -57,13 +57,12 @@ function DeletePlan({ plan }: { plan: Plan }) {
   return (
     <div className="mt-8 flex justify-center">
       <Button
-        variant="ghost"
+        variant="ghost-danger"
         icon={Trash2}
         disabled={!canRemovePlan(doc, plan.id)}
-        disabledReason="A plan with cooked dishes can't be deleted."
+        disabledReason="A plan can't be deleted once one of its dishes is done."
         onClick={remove}
-        // Button has no quiet red look, so the colour is set on the button inside it.
-        className="w-full max-w-xs [&>button]:text-danger"
+        className="w-full max-w-xs"
       >
         Delete plan
       </Button>

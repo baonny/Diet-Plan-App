@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { cx } from '../../ui/cx'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { cx } from './cx'
 
-interface BottomBarProps {
+export interface BottomBarProps {
   /** On desktop the bar closes the content instead of lying along the bottom of the window. */
   endsContentOnDesktop?: boolean
   children: ReactNode
@@ -9,24 +9,30 @@ interface BottomBarProps {
 
 /**
  * The bar that holds a screen's main button. It lies along the bottom edge, above the tabs on
- * phones, and keeps the end of the page clear by as much room as it covers.
+ * phones, and keeps the end of the page clear by as much room as it covers. Its height is kept
+ * in --bottom-bar, which also keeps the toasts above it.
  */
 export function BottomBar({ endsContentOnDesktop = false, children }: BottomBarProps) {
   const bar = useRef<HTMLDivElement>(null)
-  const [height, setHeight] = useState(0)
 
   useEffect(() => {
     const element = bar.current
     if (element === null) return
+    const root = document.documentElement
     // Its height changes with its words and with the width of the screen.
-    const observer = new ResizeObserver(() => setHeight(element.offsetHeight))
+    const observer = new ResizeObserver(() =>
+      root.style.setProperty('--bottom-bar', `${element.offsetHeight}px`),
+    )
     observer.observe(element)
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      root.style.removeProperty('--bottom-bar')
+    }
   }, [])
 
   return (
     <>
-      <div style={{ height }} className={cx(endsContentOnDesktop && 'lg:hidden')} />
+      <div className={cx('h-(--bottom-bar)', endsContentOnDesktop && 'lg:hidden')} />
       <div
         ref={bar}
         className={cx(

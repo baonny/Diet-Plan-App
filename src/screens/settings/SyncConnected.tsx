@@ -115,12 +115,11 @@ export function SyncConnected({
             The key is saved only on this device. Other websites you publish under the same GitHub
             account could read it, so use a key made just for this one repository.
           </p>
-          {/* Button has no quiet red kind, so this one's colour is pointed at the danger red. */}
           <Button
-            variant="ghost"
+            variant="ghost-danger"
             loading={disconnecting}
             onClick={() => setAsking(true)}
-            className="self-start [--color-primary:var(--color-danger)]"
+            className="self-start"
           >
             Disconnect this device
           </Button>
