@@ -37,7 +37,10 @@ export function DaysRows({ rows, onRows, left, heldBy = () => 0, addGroupButton 
     const held = heldBy(row)
     return {
       label: groupLabel(doc, row),
-      note: held > 0 ? `${count(held, 'dish', 'dishes')} chosen` : undefined,
+      note:
+        held > 0
+          ? `${count(held, 'dish', 'dishes')} chosen, so at least ${count(held, 'day')}`
+          : undefined,
       days: row.count,
       min: held,
       max: row.count + Math.max(left, 0),

@@ -14,11 +14,11 @@ interface PlanNotFoundProps {
   /** The title of the screen that was asked for. */
   title: string
   back?: PageHeaderProps['back']
-  /** The plan the address names, when there is one: it was deleted. */
+  /** The plan the address names, when there is one: it was removed. */
   plan: Plan | undefined
 }
 
-/** What a plan's screens show for an address that names no plan, or a deleted one. */
+/** What a plan's screens show for an address that names no plan, or a removed one. */
 export function PlanNotFound({ title, back, plan }: PlanNotFoundProps) {
   const doc = useDoc()
   const today = useToday()
@@ -50,7 +50,7 @@ export function PlanNotFound({ title, back, plan }: PlanNotFoundProps) {
     found = (
       <EmptyState
         icon={CalendarX}
-        title="This plan was deleted"
+        title="This plan was removed"
         text={`You can bring the plan for ${planLabel(plan, today)} back.`}
         action={<Button onClick={() => restore(plan)}>Restore plan</Button>}
       />
@@ -59,7 +59,7 @@ export function PlanNotFound({ title, back, plan }: PlanNotFoundProps) {
     found = (
       <EmptyState
         icon={CalendarX}
-        title="This plan was deleted"
+        title="This plan was removed"
         text="The dishes it took over from the plan before have moved on, so it can't come back."
         action={allPlans}
       />

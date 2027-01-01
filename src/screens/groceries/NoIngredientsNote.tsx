@@ -8,7 +8,8 @@ export function NoIngredientsNote({ recipes }: { recipes: Recipe[] }) {
   return (
     <p className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
       <span>
-        {recipes.length === 1 ? '1 dish has' : `${recipes.length} dishes have`} no ingredients yet:
+        {recipes.length === 1 ? '1 dish has' : `${recipes.length} dishes have`} no ingredients yet.
+        Add them to:
       </span>
       {recipes.map((recipe, index) => (
         <span key={recipe.id}>

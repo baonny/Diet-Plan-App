@@ -96,11 +96,14 @@ function RowSection({
                   icon={Trash2}
                   aria-label={`Remove ${row.name}`}
                   onClick={(event) => onRemove(row, event.currentTarget)}
+                  // In line with the wider At home buttons of the rows around it.
+                  className="mx-2"
                 />
               )}
               {row.kind === 'line' && sectionOf(row) === 'toBuy' && (
                 <IconButton
                   icon={House}
+                  label="At home"
                   aria-label={`Have ${row.name} at home`}
                   onClick={(event) => onAtHome(row, event.currentTarget)}
                 />
@@ -177,7 +180,10 @@ export function GroceryLists({ planId, rows, addInput }: GroceryListsProps) {
       move(row, control, command)
     },
     onAtHome: (row, control) => {
-      if (row.kind === 'line') move(row, control, setGroceryAtHome(planId, row.line.key, true))
+      if (row.kind !== 'line') return
+      const undo = move(row, control, setGroceryAtHome(planId, row.line.key, true))
+      // The row goes to a list that may be off the screen, so the toast says where it went.
+      toast({ message: `${row.name} is at home`, action: { label: 'Undo', onAction: undo } })
     },
     onRemove: (row, control) => {
       if (row.kind !== 'item') return
@@ -186,6 +192,7 @@ export function GroceryLists({ planId, rows, addInput }: GroceryListsProps) {
     },
   }
   const canBeAtHome = toBuy.some((row) => row.kind === 'line')
+  const putBack = 'Untick to put it back on To buy.'
 
   return (
     <div ref={lists}>
@@ -208,9 +215,9 @@ export function GroceryLists({ planId, rows, addInput }: GroceryListsProps) {
               rows={toBuy}
               moved={moved}
               hint={
-                canBeAtHome && atHome.length === 0
-                  ? 'Tap the house on anything you already have at home.'
-                  : undefined
+                canBeAtHome
+                  ? "Tick what you've bought. Tap At home for what you already have."
+                  : "Tick what you've bought."
               }
               {...actions}
             />
@@ -221,6 +228,7 @@ export function GroceryLists({ planId, rows, addInput }: GroceryListsProps) {
               headingRef={atHomeHeading}
               rows={atHome}
               moved={moved}
+              hint={putBack}
               {...actions}
             />
           )}
@@ -230,6 +238,7 @@ export function GroceryLists({ planId, rows, addInput }: GroceryListsProps) {
               headingRef={basketHeading}
               rows={inBasket}
               moved={moved}
+              hint={putBack}
               {...actions}
             />
           )}

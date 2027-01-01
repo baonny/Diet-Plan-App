@@ -25,8 +25,8 @@ It is free, has no accounts, and keeps your data on your own devices.
   own items and mark what you already have at home.
 - **Diary.** What you ate each day, latest first: the dinners you ticked off on your plans,
   and for any other day a line you write yourself. Each day can also hold how you felt, a
-  stomach ache or bloating, and a note. "Days I felt bad" lists those days with what you ate
-  that day and the day before, to help you spot what caused it.
+  stomach ache or bloating, and a note. A calendar beside the list marks the days with a
+  dinner written down and the days that felt bad, to help you spot what caused it.
 - **Removing things.** A removed recipe, protein or plan can be restored, or removed for
   good, which cannot be undone.
 - **Mac and phone.** The app works offline and can be installed on both. Sync keeps them in

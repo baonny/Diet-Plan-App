@@ -158,7 +158,14 @@ export function DishLists({ plan, today }: { plan: Plan; today: IsoDate }) {
                 />
               </Card>
             ) : (
-              rows('toCook')
+              <>
+                {/* The tick box has no words of its own. Once a dish is done, the Done list
+                    shows what a tick does. */}
+                {shown.done.length === 0 && (
+                  <p className="text-sm text-ink-muted">Tick a dish once you&apos;ve cooked it.</p>
+                )}
+                {rows('toCook')}
+              </>
             )}
           </Section>
         </motion.div>
@@ -176,7 +183,7 @@ export function DishLists({ plan, today }: { plan: Plan; today: IsoDate }) {
           )}
           {canClear && (
             <Button variant="ghost-danger" icon={Trash2} onClick={clearLeft}>
-              Clear the dishes that are left
+              Take the rest off the plan
             </Button>
           )}
         </motion.div>

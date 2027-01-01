@@ -46,7 +46,7 @@ export function GroceriesScreen() {
           icon={ShoppingBasket}
           title="No plan yet"
           text="Your grocery list builds itself from the dishes you choose."
-          action={<ButtonLink to="/plans/new">Make a plan</ButtonLink>}
+          action={<ButtonLink to="/plans/new">New plan</ButtonLink>}
         />
       </>
     )
@@ -122,7 +122,7 @@ function NothingToBuy({ planId, reason }: { planId: Id; reason: EmptyListReason 
       title={title}
       text={text}
       action={
-        choose ? <ButtonLink to={`/plans/${planId}/pick`}>Choose dishes</ButtonLink> : undefined
+        choose ? <ButtonLink to={`/plans/${planId}/pick`}>Choose your food</ButtonLink> : undefined
       }
     />
   )

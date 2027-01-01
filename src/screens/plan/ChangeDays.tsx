@@ -91,7 +91,8 @@ export function ChangeDays({ plan }: { plan: Plan }) {
           ) : (
             <>
               <p data-autofocus tabIndex={-1} className="text-ink-muted outline-none">
-                Move days from one protein to another. The plan keeps its {days} days.
+                To give a protein more days, first take a day off another. The plan keeps its {days}{' '}
+                days.
               </p>
               <DaysRows
                 rows={rows}

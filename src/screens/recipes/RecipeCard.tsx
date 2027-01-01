@@ -6,6 +6,7 @@ import type { IsoDate, Recipe } from '../../core/types'
 import { Card } from '../../ui/Card'
 import { Chip } from '../../ui/Chip'
 import { useRecipePath } from '../shared/cameFrom'
+import { AlsoContains } from '../shared/ProteinChips'
 import { RecipePhoto } from '../shared/RecipePhoto'
 import { recipeCardId } from './elementIds'
 import { cookedTimes } from './words'
@@ -31,13 +32,11 @@ export function RecipeCard({ recipe, today, showTimes = false }: RecipeCardProps
       <Card flush className="h-full">
         <RecipePhoto recipe={recipe} />
         <div className="flex flex-col gap-1.5 p-3">
-          {/* Two lines at most. The whole name shows on hover and on the recipe's own page. */}
-          <p title={recipe.name} className="line-clamp-2 leading-snug font-bold wrap-anywhere">
-            {recipe.name}
-          </p>
+          {/* Two lines at most. The whole name is on the recipe's own page. */}
+          <p className="line-clamp-2 leading-snug font-bold wrap-anywhere">{recipe.name}</p>
           {recipe.otherProteinIds.length > 0 && (
-            <span className="flex flex-wrap gap-1">
-              <span className="sr-only">Also contains</span>
+            <span className="flex flex-wrap items-center gap-1">
+              <AlsoContains />
               {recipe.otherProteinIds.map((id) => (
                 <Chip key={id} tone="muted" className="max-w-full">
                   <span className="truncate">{proteinName(doc, id)}</span>

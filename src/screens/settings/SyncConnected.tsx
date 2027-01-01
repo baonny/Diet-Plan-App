@@ -135,7 +135,10 @@ export function SyncConnected({
             }}
             onCancel={() => setAsking(false)}
           >
-            <p>Your recipes and plans stay here, but changes stop syncing.</p>
+            <p>
+              Your recipes, plans and diary stay on this device, but changes stop syncing. This
+              device forgets its access key, so connecting again takes a new one.
+            </p>
           </ConfirmDialog>
         </>
       )}

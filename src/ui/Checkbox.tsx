@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { cx } from './cx'
+import { Hint, type HintTarget } from './Hint'
 
 export type CheckboxProps = Omit<ComponentProps<'input'>, 'type' | 'className' | 'children'> & {
   /** Strikes the label through while the box is ticked. */
@@ -10,10 +11,16 @@ export type CheckboxProps = Omit<ComponentProps<'input'>, 'type' | 'className' |
     | { children?: undefined; /** Names a box that has no visible label. */ 'aria-label': string }
   )
 
-/** A tick box. The tick draws itself when the box is ticked. */
+/**
+ * A tick box. The tick draws itself when the box is ticked. A box with no visible label shows
+ * its name as a hint, like a button that is only an icon.
+ */
 export function Checkbox({ strike = false, className, children, ...rest }: CheckboxProps) {
-  return (
+  const name = rest['aria-label']
+
+  const box = (hint?: HintTarget) => (
     <label
+      {...hint}
       className={cx(
         'group/tick inline-flex min-h-11 min-w-11 cursor-pointer items-center gap-3 has-disabled:cursor-not-allowed has-disabled:opacity-45',
         children === undefined && 'justify-center',
@@ -54,4 +61,6 @@ export function Checkbox({ strike = false, className, children, ...rest }: Check
       )}
     </label>
   )
+
+  return children === undefined && name !== undefined ? <Hint text={name}>{box}</Hint> : box()
 }

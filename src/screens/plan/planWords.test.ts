@@ -217,7 +217,7 @@ describe('planCallouts', () => {
         id: 'ended',
         tone: 'info',
         message: "This plan ended on Sun 10 Jan. 3 dishes weren't cooked.",
-        action: { label: 'Make the next plan', to: '/plans/new' },
+        action: { label: 'New plan', to: '/plans/new' },
       },
     ])
     expect(
@@ -237,7 +237,7 @@ describe('planCallouts', () => {
         id: 'finished',
         tone: 'success',
         message: "That's the whole plan: 7 of 7 done.",
-        action: { label: 'Plan the next one', to: '/plans/new' },
+        action: { label: 'New plan', to: '/plans/new' },
       },
     ])
   })

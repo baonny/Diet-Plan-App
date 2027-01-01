@@ -24,11 +24,18 @@ interface JumpButtonsProps {
   targets: { id: string; name: string }[]
 }
 
-/** A row of buttons that each bring a part of a long screen into view. */
+/**
+ * A row of buttons that each bring a part of a long screen into view. "Jump to" stands before
+ * them, so they are not taken for filters.
+ */
 export function JumpButtons({ label, targets }: JumpButtonsProps) {
   return (
     <nav aria-label={label}>
-      <ul role="list" className="flex flex-wrap gap-2">
+      <ul role="list" className="flex flex-wrap items-center gap-2">
+        {/* Not read out: the row's own name already says it. */}
+        <li aria-hidden className="text-sm font-bold text-ink-muted">
+          Jump to
+        </li>
         {targets.map(({ id, name }) => (
           <li key={id} className="min-w-0">
             <button

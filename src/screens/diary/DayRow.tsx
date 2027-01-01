@@ -51,7 +51,7 @@ export function DayRow({ day, today, id, picked = false }: DayRowProps) {
         )}
       </span>
       {isBadDay(day.notes) && (
-        <Frown aria-label="Felt bad" className="size-6 shrink-0 text-on-warning-soft" />
+        <Frown aria-label="Bad day" className="size-6 shrink-0 text-on-warning-soft" />
       )}
       <ChevronRight aria-hidden className="size-5 shrink-0 text-ink-muted" />
     </Link>

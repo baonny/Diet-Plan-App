@@ -105,7 +105,7 @@ export function planCallouts(doc: Doc, plan: Plan, today: IsoDate): Callout[] {
       id: 'ended',
       tone: 'info',
       message: `This plan ended on ${formatDay(planLastDay(plan))}. ${missed} cooked.`,
-      action: { label: 'Make the next plan', to: '/plans/new' },
+      action: { label: 'New plan', to: '/plans/new' },
     })
   }
   if (picked >= days && toCook === 0) {
@@ -113,7 +113,7 @@ export function planCallouts(doc: Doc, plan: Plan, today: IsoDate): Callout[] {
       id: 'finished',
       tone: 'success',
       message: `That's the whole plan: ${doneDays(progress)} of ${days} done.`,
-      action: isLatest ? { label: 'Plan the next one', to: '/plans/new' } : undefined,
+      action: isLatest ? { label: 'New plan', to: '/plans/new' } : undefined,
     })
   }
   return callouts

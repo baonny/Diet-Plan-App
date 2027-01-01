@@ -52,7 +52,9 @@ export function PickScreen() {
 
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-3">
-          <p className="text-ink-muted">Tap a dish to add it. Tap again to have it twice.</p>
+          <p className="text-ink-muted">
+            Tap a dish to add it. Tap again to have it twice. Tap the minus to take one off.
+          </p>
           <RecipeSearch value={search} onChange={setSearch} />
           <RecipeOrderChoice value={order} onChange={setOrder} />
           <SurpriseAll plan={plan} onAnnounce={setAnnouncement} />

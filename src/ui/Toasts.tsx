@@ -2,6 +2,7 @@ import { CircleCheck, CircleExclamationPoint, Info, X } from 'lucide-react'
 import { AnimatePresence, motion, useIsPresent } from 'motion/react'
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { cx } from './cx'
+import { Hint } from './Hint'
 import { springs, transitions } from './motion'
 import { repeatsError } from './toastList'
 import { ToastContext, type ToastOptions } from './useToast'
@@ -157,14 +158,19 @@ function Toast({
           {action.label}
         </button>
       )}
-      <button
-        type="button"
-        aria-label="Close"
-        onClick={onDismiss}
-        className="pressable inline-flex size-11 shrink-0 items-center justify-center rounded-full"
-      >
-        <X aria-hidden className="size-5" />
-      </button>
+      <Hint text="Close">
+        {(hint) => (
+          <button
+            type="button"
+            {...hint}
+            aria-label="Close"
+            onClick={onDismiss}
+            className="pressable inline-flex size-11 shrink-0 items-center justify-center rounded-full"
+          >
+            <X aria-hidden className="size-5" />
+          </button>
+        )}
+      </Hint>
     </motion.div>
   )
 }

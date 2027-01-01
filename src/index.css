@@ -143,6 +143,8 @@
   --animate-rise: rise 150ms var(--ease-out);
   /* A ring that has just filled up swells once. */
   --animate-swell: swell 570ms var(--ease-pop);
+  /* A hint comes up quickly: it answers a question. */
+  --animate-hint: hint 120ms var(--ease-out);
 
   @keyframes fade-in {
     from {
@@ -158,6 +160,12 @@
   @keyframes swell {
     from {
       transform: scale(0.88);
+    }
+  }
+  @keyframes hint {
+    from {
+      opacity: 0;
+      scale: 0.94;
     }
   }
 }
@@ -190,6 +198,11 @@
   :focus-visible {
     outline: 2px solid var(--color-focus);
     outline-offset: 2px;
+  }
+
+  /* A finger held on a control brings up its hint (src/ui/Hint.tsx), not Safari's link menu. */
+  [data-hint] {
+    -webkit-touch-callout: none;
   }
 
   /* The page behind an open sheet does not scroll. */

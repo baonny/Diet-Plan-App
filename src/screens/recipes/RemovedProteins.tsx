@@ -41,7 +41,7 @@ export function RemovedProteins() {
 
   return (
     <RemovedList
-      title="Removed"
+      title="Removed proteins"
       items={removedProteins(doc)}
       name={(protein) => protein.name}
       restoreId={restoreButtonId}

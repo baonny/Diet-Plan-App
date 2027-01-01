@@ -46,7 +46,7 @@ const WHY: Record<Reason, string> = {
   'not-private':
     'Your repository is public, so anyone could see your recipes. Make it private on GitHub, then press Sync now.',
   'not-ours':
-    "The data file in that repository wasn't made by Dinner Plan, so the app left it alone. Connect a repository made just for this app.",
+    "The data file in that repository wasn't made by Dinner Plan, so the app left it alone. Disconnect this device, then connect a repository made just for this app.",
   newer: 'Your other device uses a newer version of Dinner Plan. Reload this app to update it.',
   invalid:
     "The saved copy can't be read, so the app left it alone. Nothing on this device was changed.",

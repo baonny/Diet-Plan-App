@@ -23,11 +23,27 @@ import { useStepFocus } from './useStepFocus'
 
 type Step = 'menu' | 'leftovers' | 'ateOut' | 'instead' | 'swap'
 
-const CHOICES: { step: Exclude<Step, 'menu'>; icon: LucideIcon; label: string; hint?: string }[] = [
-  { step: 'leftovers', icon: Refrigerator, label: 'Had leftovers instead' },
+/** The choices that ask one more question. `hint` says what the choice does to the plan. */
+const CHOICES: { step: Exclude<Step, 'menu'>; icon: LucideIcon; label: string; hint: string }[] = [
+  {
+    step: 'leftovers',
+    icon: Refrigerator,
+    label: 'Had leftovers instead',
+    hint: 'The day counts as done',
+  },
   { step: 'ateOut', icon: Store, label: 'Ate out or takeout', hint: 'Or skipped dinner' },
-  { step: 'instead', icon: CookingPot, label: 'Cooked something else' },
-  { step: 'swap', icon: ArrowLeftRight, label: 'Swap for another recipe' },
+  {
+    step: 'instead',
+    icon: CookingPot,
+    label: 'Cooked something else',
+    hint: 'The day counts as done',
+  },
+  {
+    step: 'swap',
+    icon: ArrowLeftRight,
+    label: 'Swap for another recipe',
+    hint: 'The new dish is still to cook',
+  },
 ]
 
 interface DishMenuSheetProps {
@@ -106,7 +122,12 @@ export function DishMenuSheet({
                 </li>
               ))}
               <li>
-                <MenuRow icon={Trash2} label="Take off the plan" onClick={onTakeOff} />
+                <MenuRow
+                  icon={Trash2}
+                  label="Take off the plan"
+                  hint="Frees the day for another dish"
+                  onClick={onTakeOff}
+                />
               </li>
             </ul>
           ),
@@ -179,8 +200,8 @@ export function DishMenuSheet({
 interface MenuRowProps {
   icon: LucideIcon
   label: string
-  /** A quiet second line under the label. */
-  hint?: string
+  /** A quiet second line under the label: what the choice does. */
+  hint: string
   autoFocus?: boolean
   onClick: () => void
 }
@@ -196,7 +217,7 @@ function MenuRow({ icon: Icon, label, hint, autoFocus = false, onClick }: MenuRo
       <Icon aria-hidden className="size-6 shrink-0 text-primary" />
       <span className="flex min-w-0 flex-col">
         <span className="font-bold">{label}</span>
-        {hint !== undefined && <span className="text-sm text-ink-muted">{hint}</span>}
+        <span className="text-sm text-ink-muted">{hint}</span>
       </span>
     </button>
   )

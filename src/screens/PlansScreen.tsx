@@ -46,7 +46,7 @@ export function PlansScreen() {
             icon={CalendarDays}
             title="No plans yet"
             text="A plan is a week or a month of dinners, shared out by protein."
-            action={<ButtonLink to="/plans/new">Make a plan</ButtonLink>}
+            action={<ButtonLink to="/plans/new">New plan</ButtonLink>}
           />
         )}
         <PlanSection title="Now" plans={now} />

@@ -10,7 +10,7 @@ import { PlanView } from './plan/PlanView'
 
 const back = { to: '/plans', label: 'Plans' }
 
-/** One plan, whichever it is: the same view as the home screen, plus the way to delete it. */
+/** One plan, whichever it is: the same view as the home screen, plus the way to remove it. */
 export function PlanScreen() {
   const { planId } = useParams()
   const doc = useDoc()
@@ -23,12 +23,12 @@ export function PlanScreen() {
   return (
     <>
       <PlanView plan={plan} back={back} />
-      <DeletePlan plan={plan} />
+      <RemovePlan plan={plan} />
     </>
   )
 }
 
-function DeletePlan({ plan }: { plan: Plan }) {
+function RemovePlan({ plan }: { plan: Plan }) {
   const doc = useDoc()
   const dispatch = useDispatch()
   const toast = useToast()
@@ -36,7 +36,7 @@ function DeletePlan({ plan }: { plan: Plan }) {
 
   function remove() {
     const undo = dispatch(removePlan(plan.id))
-    toast({ message: 'Plan deleted', action: { label: 'Undo', onAction: undo } })
+    toast({ message: 'Plan removed', action: { label: 'Undo', onAction: undo } })
     // Leaves in the same step as the plan goes, so "Plan not found" never shows in between.
     void navigate('/plans', { flushSync: true })
   }
@@ -47,11 +47,11 @@ function DeletePlan({ plan }: { plan: Plan }) {
         variant="ghost-danger"
         icon={Trash2}
         disabled={!canRemovePlan(doc, plan.id)}
-        disabledReason="A plan can't be deleted once one of its dishes is done."
+        disabledReason="A plan can't be removed once one of its dishes is done."
         onClick={remove}
         className="w-full max-w-xs"
       >
-        Delete plan
+        Remove plan
       </Button>
     </div>
   )

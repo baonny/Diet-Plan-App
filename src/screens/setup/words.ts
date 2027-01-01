@@ -23,7 +23,7 @@ export function pickedWords(picked: number): string {
   return picked === 2 ? 'Picked twice.' : `Picked ${picked} times.`
 }
 
-/** The quiet line under a group's name on the pick screen, when there is something to say. */
+/** What the quiet line under a group's name says after its count, when there is something to say. */
 export function groupHint(
   free: number,
   fitting: number,

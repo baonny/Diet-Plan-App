@@ -1,11 +1,14 @@
 import { Sheet } from '../../ui/Sheet'
 
 const WAYS = [
-  { where: 'iPhone or iPad (Safari)', how: 'Tap Share, then Add to Home Screen.' },
+  {
+    where: 'iPhone or iPad (Safari)',
+    how: 'Tap the Share button (a square with an arrow pointing up), then Add to Home Screen.',
+  },
   { where: 'Mac (Safari)', how: 'Choose File, then Add to Dock.' },
   {
     where: 'Chrome or Edge',
-    how: 'Click the install icon in the address bar, or open the menu and choose Install.',
+    how: 'Click the install icon at the right end of the address bar (a screen with a down arrow), or open the menu and choose Install.',
   },
 ]
 

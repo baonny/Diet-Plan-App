@@ -1,4 +1,4 @@
-import { EllipsisVertical, Refrigerator, Store } from 'lucide-react'
+import { Ellipsis, Refrigerator, Store } from 'lucide-react'
 import { motion } from 'motion/react'
 import { Link } from 'react-router'
 import { useDoc } from '../../app/store'
@@ -115,7 +115,8 @@ export function DishRow({
         {/* One button in every state: the sheet it opens gives the focus back to it. It is off
             while the row waits to move, so a second press cannot undo the first by mistake. */}
         <IconButton
-          icon={EllipsisVertical}
+          icon={Ellipsis}
+          label="More"
           aria-label={`More for ${name}`}
           aria-haspopup="dialog"
           disabled={leaving}

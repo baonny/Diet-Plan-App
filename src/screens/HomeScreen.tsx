@@ -97,7 +97,7 @@ function NoPlanYet() {
       icon={CalendarPlus}
       title="No plan yet"
       text="Say how many days of each protein you want, then choose the dishes."
-      action={<ButtonLink to="/plans/new">Make a plan</ButtonLink>}
+      action={<ButtonLink to="/plans/new">New plan</ButtonLink>}
     />
   )
 }

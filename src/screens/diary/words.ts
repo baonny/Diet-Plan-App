@@ -39,3 +39,19 @@ export function marksOf({ feeling, stomachAche, bloating }: DayNotes): Mark[] {
   if (bloating) marks.push({ words: 'Bloating', look: 'bad' })
   return marks
 }
+
+/** Text as it is saved: without the spaces around it, and null when nothing is left. */
+function tidy(text: string | null): string | null {
+  return text?.trim() || null
+}
+
+/** True when what is typed about a day would save as something other than what is saved now. */
+export function notesChanged(saved: DayNotes, typed: DayNotes): boolean {
+  return (
+    typed.feeling !== saved.feeling ||
+    typed.stomachAche !== saved.stomachAche ||
+    typed.bloating !== saved.bloating ||
+    tidy(typed.note) !== tidy(saved.note) ||
+    tidy(typed.ate) !== tidy(saved.ate)
+  )
+}

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { DayNotes } from '../../core/diary'
-import { dayTitle, marksOf } from './words'
+import { dayTitle, marksOf, notesChanged } from './words'
 
 describe('dayTitle', () => {
   test('names today and yesterday', () => {
@@ -55,5 +55,39 @@ describe('marksOf', () => {
       'Bloating',
     ])
     expect(marksOf({ ...nothing, bloating: true })).toEqual([{ words: 'Bloating', look: 'bad' }])
+  })
+})
+
+describe('notesChanged', () => {
+  const saved: DayNotes = {
+    feeling: 'bad',
+    stomachAche: false,
+    bloating: true,
+    note: 'Started around 9pm.',
+    ate: null,
+  }
+
+  test('nothing typed is no change', () => {
+    expect(notesChanged(saved, { ...saved })).toBe(false)
+  })
+
+  test('each thing that can be written down counts', () => {
+    expect(notesChanged(saved, { ...saved, feeling: null })).toBe(true)
+    expect(notesChanged(saved, { ...saved, stomachAche: true })).toBe(true)
+    expect(notesChanged(saved, { ...saved, bloating: false })).toBe(true)
+    expect(notesChanged(saved, { ...saved, note: 'Started around 10pm.' })).toBe(true)
+    expect(notesChanged(saved, { ...saved, ate: 'Toast' })).toBe(true)
+  })
+
+  test('text that saves as the same is no change', () => {
+    // An emptied box holds "", and the spaces around a text are not saved.
+    expect(notesChanged(saved, { ...saved, ate: '' })).toBe(false)
+    expect(notesChanged(saved, { ...saved, ate: '  ' })).toBe(false)
+    expect(notesChanged(saved, { ...saved, note: ' Started around 9pm. ' })).toBe(false)
+  })
+
+  test('something typed and then taken back is no change', () => {
+    expect(notesChanged(saved, { ...saved, note: '' })).toBe(true)
+    expect(notesChanged(saved, { ...saved, note: saved.note })).toBe(false)
   })
 })

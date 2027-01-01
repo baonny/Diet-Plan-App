@@ -6,10 +6,13 @@ import { dayNotes, diary, mealLabel, updateDay, type DayNotes } from '../../core
 import type { IsoDate } from '../../core/types'
 import { Button } from '../../ui/Button'
 import { ChoiceChip } from '../../ui/ChoiceChip'
+import { ConfirmDialog } from '../../ui/ConfirmDialog'
 import { Sheet } from '../../ui/Sheet'
 import { TextArea } from '../../ui/TextArea'
 import { TextField } from '../../ui/TextField'
-import { dayTitle, FEELINGS } from './words'
+import { useToast } from '../../ui/useToast'
+import { afterDialogCloses } from '../shared/afterDialogCloses'
+import { dayTitle, FEELINGS, notesChanged } from './words'
 
 export interface DayNoteSheetProps {
   /** The day to write about. Keep it set while the sheet closes, so its title does not change. */
@@ -22,49 +25,103 @@ const feelingIcons = { good: Smile, 'so-so': Meh, bad: Frown }
 
 /**
  * Everything about one day: the dinner, and what the person writes down about it. All of it
- * is optional, and nothing is saved until Save is pressed.
+ * is optional, and nothing is saved until Save is pressed. Closing it with something typed
+ * and not saved asks first.
  */
 export function DayNoteSheet({ date, open, onClose }: DayNoteSheetProps) {
   const today = useToday()
   const formId = useId()
+  // True while what is typed differs from what is saved. The form says so as it is typed in.
+  const [changed, setChanged] = useState(false)
+  const [asking, setAsking] = useState(false)
+
+  function close() {
+    setChanged(false)
+    setAsking(false)
+    onClose()
+  }
+
+  function askOrClose() {
+    // Esc pressed again and again makes the browser close the sheet by itself. There is then
+    // nothing left to keep editing, so it closes without asking, and takes the question along.
+    const shut = document.getElementById(formId)?.closest('dialog')?.open === false
+    if (changed && !shut) setAsking(true)
+    else close()
+  }
+
+  function discardChanges() {
+    // A second press while the question closes must not close the sheet twice.
+    if (!asking) return
+    setAsking(false)
+    // One after the other: the focus can only go back to the page once the question has gone.
+    afterDialogCloses(close)
+  }
 
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      title={dayTitle(date, today)}
-      footer={
-        // The button sits outside the form, in the sheet's footer, and still sends it.
-        <Button type="submit" form={formId} className="w-full">
-          Save
-        </Button>
-      }
-    >
-      {/* The sheet draws this anew each time it opens, so it always starts from what is saved. */}
-      <DayNoteForm key={date} id={formId} date={date} onSaved={onClose} />
-    </Sheet>
+    <>
+      <Sheet
+        open={open}
+        onClose={askOrClose}
+        title={dayTitle(date, today)}
+        footer={
+          // The button sits outside the form, in the sheet's footer, and still sends it.
+          <Button type="submit" form={formId} className="w-full">
+            Save
+          </Button>
+        }
+      >
+        {/* The sheet draws this anew each time it opens, so it always starts from what is saved. */}
+        <DayNoteForm key={date} id={formId} date={date} onChanged={setChanged} onSaved={close} />
+      </Sheet>
+
+      <ConfirmDialog
+        open={asking}
+        title="Discard your changes?"
+        cancelLabel="Keep editing"
+        confirmLabel="Discard changes"
+        destructive
+        onCancel={() => setAsking(false)}
+        onConfirm={discardChanges}
+      >
+        What you wrote about this day has not been saved.
+      </ConfirmDialog>
+    </>
   )
 }
 
 interface DayNoteFormProps {
   id: string
   date: IsoDate
+  /** Told after each change whether what is typed now differs from what is saved. */
+  onChanged: (changed: boolean) => void
   onSaved: () => void
 }
 
-function DayNoteForm({ id, date, onSaved }: DayNoteFormProps) {
+function DayNoteForm({ id, date, onChanged, onSaved }: DayNoteFormProps) {
   const doc = useDoc()
   const dispatch = useDispatch()
-  const [notes, setNotes] = useState(() => dayNotes(doc, date))
+  const toast = useToast()
+  // What was saved when the sheet opened: what is typed is held against it.
+  const [saved] = useState(() => dayNotes(doc, date))
+  const [notes, setNotes] = useState(saved)
   const meals = diary(doc, date, date).flatMap((day) => day.meals)
 
   function change(part: Partial<DayNotes>) {
-    setNotes((before) => ({ ...before, ...part }))
+    const next = { ...notes, ...part }
+    setNotes(next)
+    onChanged(notesChanged(saved, next))
   }
 
   function save(event: FormEvent) {
     event.preventDefault()
-    dispatch(updateDay(date, notes))
+    const undo = dispatch(updateDay(date, notes))
+    if (notesChanged(saved, notes)) {
+      toast({
+        message: 'Saved to your diary',
+        tone: 'success',
+        action: { label: 'Undo', onAction: undo },
+      })
+    }
     onSaved()
   }
 

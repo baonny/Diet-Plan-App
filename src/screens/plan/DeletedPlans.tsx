@@ -18,7 +18,7 @@ function restoreButtonId(plan: Plan): string {
 }
 
 /**
- * The deleted plans that can come back, each with the way to do it and the way to remove it
+ * The removed plans that can come back, each with the way to do it and the way to remove it
  * for good. Nothing when there are none. A plan whose carried-over dishes have moved on is not
  * listed: it would come back short. `onRestore` is called just before a plan comes back, so
  * the screen can make sure its card will be in view.
@@ -55,7 +55,7 @@ export function DeletedPlans({ onRestore }: { onRestore: () => void }) {
 
   return (
     <RemovedList
-      title="Deleted plans"
+      title="Removed plans"
       items={removed}
       name={(plan) => planLabel(plan, today)}
       spokenName={(plan) => `plan ${planLabel(plan, today)}`}

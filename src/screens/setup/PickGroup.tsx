@@ -20,7 +20,6 @@ import type { Group, Plan } from '../../core/types'
 import { Banner } from '../../ui/Banner'
 import { Button } from '../../ui/Button'
 import { ButtonLink } from '../../ui/ButtonLink'
-import { cx } from '../../ui/cx'
 import { ProgressRing } from '../../ui/ProgressRing'
 import { Section } from '../../ui/Section'
 import { useToast } from '../../ui/useToast'
@@ -112,9 +111,10 @@ export function PickGroup({ plan, group, search, order, onAnnounce }: PickGroupP
       }
     >
       {/* On a phone the button sits here, under the heading, so the group's name has room. */}
-      <div className={cx('flex items-start gap-3', hint === undefined && 'md:hidden')}>
+      <div className="flex items-start gap-3">
+        {/* The ring's numbers in words, then what the group has to say, if anything. */}
         <p id={hintId} className="min-w-0 flex-1 py-2.5 text-ink-muted md:py-0">
-          {hint}
+          {picked} of {group.count} chosen.{hint !== undefined && ` ${hint}`}
         </p>
         <span className="md:hidden">{surpriseButton}</span>
       </div>

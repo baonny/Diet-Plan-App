@@ -60,7 +60,7 @@ export function DoneDishSheet({
       <div className="flex flex-col gap-4">
         <p className="text-ink-muted">{outcomeWords(doc, outcome, today)}</p>
         <fieldset data-autofocus tabIndex={-1} className="outline-none">
-          <legend className="font-bold">Was it another day?</legend>
+          <legend className="font-bold">Was it another day? Tap the day.</legend>
           <div className="mt-2 flex flex-wrap gap-2">
             {days.map(({ label, on }) => (
               <ChoiceChip
