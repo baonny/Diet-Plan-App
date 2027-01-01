@@ -1,5 +1,6 @@
-import { ClipboardPaste, Plus, Trash2 } from 'lucide-react'
-import { useId, useState, type KeyboardEvent } from 'react'
+import { ClipboardPaste, GripVertical, Plus, Trash2 } from 'lucide-react'
+import { Reorder, useDragControls } from 'motion/react'
+import { useId, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { IngredientDraft } from '../../core/recipes'
 import type { Id } from '../../core/types'
 import { Button } from '../../ui/Button'
@@ -18,8 +19,8 @@ interface IngredientsFieldProps {
   onChange: (change: (rows: IngredientRow[]) => IngredientRow[]) => void
 }
 
-// Amount, ingredient, remove button: the same columns for the labels and for every row.
-const columns = 'grid grid-cols-[6rem_minmax(0,1fr)_2.75rem] gap-2'
+// Move handle, amount, ingredient, remove button: the same columns for the labels and every row.
+const columns = 'grid grid-cols-[2.25rem_5.5rem_minmax(0,1fr)_2.75rem] gap-2'
 
 /** Runs `action` for the Enter key, unless Enter is finishing a word in an input method. */
 function onEnter(event: KeyboardEvent, action: () => void) {
@@ -29,6 +30,48 @@ function onEnter(event: KeyboardEvent, action: () => void) {
   action()
 }
 
+interface RowProps {
+  row: IngredientRow
+  handleId: string
+  position: number
+  /** Moves the row one place up (-1) or down (1). */
+  onStep: (by: -1 | 1) => void
+  children: ReactNode
+}
+
+/** One row with a handle in front: drag it, or use the arrow keys on it, to move the row. */
+function MovableRow({ row, handleId, position, onStep, children }: RowProps) {
+  const drag = useDragControls()
+
+  return (
+    <Reorder.Item
+      as="div"
+      value={row}
+      dragListener={false}
+      dragControls={drag}
+      className={cx(columns, 'relative items-center')}
+    >
+      <button
+        id={handleId}
+        type="button"
+        aria-label={`Move ingredient ${position}: drag, or press the up or down arrow key`}
+        title="Drag to move"
+        onPointerDown={(event) => drag.start(event)}
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+          event.preventDefault()
+          onStep(event.key === 'ArrowUp' ? -1 : 1)
+        }}
+        // No scrolling from the handle, so a finger that starts here drags the row.
+        className="pressable flex min-h-12 cursor-grab touch-none items-center justify-center rounded-control text-ink-muted active:cursor-grabbing"
+      >
+        <GripVertical aria-hidden className="size-5" />
+      </button>
+      {children}
+    </Reorder.Item>
+  )
+}
+
 /** The recipe's ingredients as rows that can be typed, added one by one, pasted and removed. */
 export function IngredientsField({ rows, onChange }: IngredientsFieldProps) {
   const toast = useToast()
@@ -36,7 +79,8 @@ export function IngredientsField({ rows, onChange }: IngredientsFieldProps) {
   const focusAfterRender = useFocusAfterRender()
   const [pasting, setPasting] = useState(false)
   const addButtonId = `${baseId}-add`
-  const boxId = (rowId: Id, box: 'amount' | 'name' | 'remove') => `${baseId}-${rowId}-${box}`
+  const boxId = (rowId: Id, box: 'move' | 'amount' | 'name' | 'remove') =>
+    `${baseId}-${rowId}-${box}`
 
   function edit(rowId: Id, change: Partial<IngredientDraft>) {
     onChange((current) => current.map((row) => (row.id === rowId ? { ...row, ...change } : row)))
@@ -50,6 +94,17 @@ export function IngredientsField({ rows, onChange }: IngredientsFieldProps) {
       return current.toSpliced(index < 0 ? current.length : index + 1, 0, added)
     })
     focusAfterRender(boxId(added.id, 'amount'))
+  }
+
+  function step(rowId: Id, by: -1 | 1) {
+    onChange((current) => {
+      const from = current.findIndex((row) => row.id === rowId)
+      const to = from + by
+      const moved = current[from]
+      if (moved === undefined || to < 0 || to >= current.length) return current
+      return current.toSpliced(from, 1).toSpliced(to, 0, moved)
+    })
+    focusAfterRender(boxId(rowId, 'move'))
   }
 
   function remove(row: IngredientRow, neighbour: IngredientRow | undefined) {
@@ -79,45 +134,60 @@ export function IngredientsField({ rows, onChange }: IngredientsFieldProps) {
         <div {...control} role="group" aria-label="Ingredients" className="flex flex-col gap-2">
           {rows.length > 0 && (
             <div aria-hidden className={cx(columns, 'text-sm text-ink-muted')}>
+              <span />
               <span>Amount</span>
               <span>Ingredient</span>
             </div>
           )}
 
-          {rows.map((row, index) => (
-            <div key={row.id} className={cx(columns, 'items-center')}>
-              <input
-                id={boxId(row.id, 'amount')}
-                aria-label={`Amount for ingredient ${index + 1}`}
-                maxLength={40}
-                autoComplete="off"
-                enterKeyHint="next"
-                value={row.amount}
-                onChange={(event) => edit(row.id, { amount: event.target.value })}
-                onKeyDown={(event) =>
-                  onEnter(event, () => document.getElementById(boxId(row.id, 'name'))?.focus())
-                }
-                className={cx(fieldInput, 'min-h-12')}
-              />
-              <input
-                id={boxId(row.id, 'name')}
-                aria-label={`Ingredient ${index + 1}`}
-                maxLength={80}
-                autoComplete="off"
-                enterKeyHint="next"
-                value={row.name}
-                onChange={(event) => edit(row.id, { name: event.target.value })}
-                onKeyDown={(event) => onEnter(event, () => addRow(row.id))}
-                className={cx(fieldInput, 'min-h-12')}
-              />
-              <IconButton
-                id={boxId(row.id, 'remove')}
-                icon={Trash2}
-                aria-label={`Remove ingredient ${index + 1}`}
-                onClick={() => remove(row, rows[index + 1] ?? rows[index - 1])}
-              />
-            </div>
-          ))}
+          <Reorder.Group
+            as="div"
+            axis="y"
+            values={rows}
+            onReorder={(next: IngredientRow[]) => onChange(() => next)}
+            className="flex flex-col gap-2"
+          >
+            {rows.map((row, index) => (
+              <MovableRow
+                key={row.id}
+                row={row}
+                handleId={boxId(row.id, 'move')}
+                position={index + 1}
+                onStep={(by) => step(row.id, by)}
+              >
+                <input
+                  id={boxId(row.id, 'amount')}
+                  aria-label={`Amount for ingredient ${index + 1}`}
+                  maxLength={40}
+                  autoComplete="off"
+                  enterKeyHint="next"
+                  value={row.amount}
+                  onChange={(event) => edit(row.id, { amount: event.target.value })}
+                  onKeyDown={(event) =>
+                    onEnter(event, () => document.getElementById(boxId(row.id, 'name'))?.focus())
+                  }
+                  className={cx(fieldInput, 'min-h-12')}
+                />
+                <input
+                  id={boxId(row.id, 'name')}
+                  aria-label={`Ingredient ${index + 1}`}
+                  maxLength={80}
+                  autoComplete="off"
+                  enterKeyHint="next"
+                  value={row.name}
+                  onChange={(event) => edit(row.id, { name: event.target.value })}
+                  onKeyDown={(event) => onEnter(event, () => addRow(row.id))}
+                  className={cx(fieldInput, 'min-h-12')}
+                />
+                <IconButton
+                  id={boxId(row.id, 'remove')}
+                  icon={Trash2}
+                  aria-label={`Remove ingredient ${index + 1}`}
+                  onClick={() => remove(row, rows[index + 1] ?? rows[index - 1])}
+                />
+              </MovableRow>
+            ))}
+          </Reorder.Group>
 
           <div className="flex flex-wrap gap-2">
             <Button id={addButtonId} variant="secondary" icon={Plus} onClick={() => addRow()}>

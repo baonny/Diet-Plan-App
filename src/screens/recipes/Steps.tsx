@@ -32,7 +32,9 @@ export function Steps({ steps, hasLink }: StepsProps) {
                 <span
                   aria-hidden
                   className={cx(
-                    'min-w-6 text-right font-extrabold tabular-nums',
+                    // Wide enough for the longest number, so "10." stays on one line.
+                    'shrink-0 text-right font-extrabold whitespace-nowrap tabular-nums',
+                    steps.length < 10 ? 'min-w-6' : 'min-w-9',
                     !crossed.has(index) && 'text-primary',
                   )}
                 >
