@@ -54,8 +54,10 @@ export function ProteinsStep({
         <Section title="How many days of each protein?" headingRef={headingRef}>
           <p className="text-ink-muted">
             {count(days - carried, 'dinner')} to share out
-            {carried > 0 && ` (${carried} ${carried === 1 ? 'is' : 'are'} carried over)`}. When none
-            are left, take a day off one protein to add it to another.
+            {carried > 0 && ` (${carried} ${carried === 1 ? 'is' : 'are'} carried over)`}.
+            {/* Help for the first plan only. */}
+            {previous === null &&
+              ' When none are left, take a day off one protein to add it to another.'}
           </p>
           {previous !== null && <LastPlanNote planId={previous.id} />}
 

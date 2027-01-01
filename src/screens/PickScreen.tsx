@@ -2,6 +2,7 @@ import { Dices } from 'lucide-react'
 import { useState } from 'react'
 import { useParams } from 'react-router'
 import { useDispatch, useDoc, useStore } from '../app/store'
+import { live } from '../core/doc'
 import { useToday } from '../app/today'
 import {
   carriedDishes,
@@ -52,9 +53,12 @@ export function PickScreen() {
 
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-3">
-          <p className="text-ink-muted">
-            Tap a dish to add it. Tap again to have it twice. Tap the minus to take one off.
-          </p>
+          {/* Help for the first plan only. */}
+          {live(doc.plans).length <= 1 && (
+            <p className="text-ink-muted">
+              Tap a dish to add it. Tap again to have it twice. Tap the minus to take one off.
+            </p>
+          )}
           <RecipeSearch value={search} onChange={setSearch} />
           <RecipeOrderChoice value={order} onChange={setOrder} />
           <SurpriseAll plan={plan} onAnnounce={setAnnouncement} />

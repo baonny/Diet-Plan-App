@@ -2,7 +2,7 @@ import { House, Trash2 } from 'lucide-react'
 import { LayoutGroup, motion } from 'motion/react'
 import { useRef, useState, type Ref, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { useDispatch } from '../../app/store'
+import { useDispatch, useDoc } from '../../app/store'
 import {
   removeGroceryItem,
   setGroceryAtHome,
@@ -129,6 +129,7 @@ interface GroceryListsProps {
  * it is at home, moves it to another list.
  */
 export function GroceryLists({ planId, rows, addInput }: GroceryListsProps) {
+  const doc = useDoc()
   const dispatch = useDispatch()
   const toast = useToast()
   const lists = useRef<HTMLDivElement>(null)
@@ -192,7 +193,17 @@ export function GroceryLists({ planId, rows, addInput }: GroceryListsProps) {
     },
   }
   const canBeAtHome = toBuy.some((row) => row.kind === 'line')
-  const putBack = 'Untick to put it back on To buy.'
+  // Each help line goes for good once the person has done what it explains.
+  const ticks = Object.values(doc.groceryTicks)
+  const howToTick =
+    ticks.length > 0
+      ? undefined
+      : canBeAtHome
+        ? "Tick what you've bought. Tap At home for what you already have."
+        : "Tick what you've bought."
+  const putBack = ticks.some((tick) => tick.deleted)
+    ? undefined
+    : 'Untick to put it back on To buy.'
 
   return (
     <div ref={lists}>
@@ -214,11 +225,7 @@ export function GroceryLists({ planId, rows, addInput }: GroceryListsProps) {
               headingRef={toBuyHeading}
               rows={toBuy}
               moved={moved}
-              hint={
-                canBeAtHome
-                  ? "Tick what you've bought. Tap At home for what you already have."
-                  : "Tick what you've bought."
-              }
+              hint={howToTick}
               {...actions}
             />
           )}

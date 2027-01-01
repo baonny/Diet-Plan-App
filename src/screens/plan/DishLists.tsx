@@ -159,9 +159,9 @@ export function DishLists({ plan, today }: { plan: Plan; today: IsoDate }) {
               </Card>
             ) : (
               <>
-                {/* The tick box has no words of its own. Once a dish is done, the Done list
-                    shows what a tick does. */}
-                {shown.done.length === 0 && (
+                {/* The tick box has no words of its own. Help until the first dish is ever
+                    ticked off, on any plan. */}
+                {!Object.values(doc.dishes).some((dish) => dish.outcome !== null) && (
                   <p className="text-sm text-ink-muted">Tick a dish once you&apos;ve cooked it.</p>
                 )}
                 {rows('toCook')}

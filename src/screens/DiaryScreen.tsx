@@ -78,7 +78,13 @@ export function DiaryScreen() {
             {/* The calendar over the list on phones, beside it where there is room. */}
             <div className="lg:grid lg:grid-cols-[20rem_1fr] lg:items-start lg:gap-6">
               <div className="lg:sticky lg:top-4">
-                <MonthCalendar month={month} today={today} picked={picked} onPick={pick} />
+                <MonthCalendar
+                  month={month}
+                  today={today}
+                  picked={picked}
+                  onPick={pick}
+                  showTip={Object.keys(doc.days).length === 0}
+                />
               </div>
               <Card className="mt-3 px-2 py-1 lg:mt-2">
                 <PlainList className="divide-y divide-line">

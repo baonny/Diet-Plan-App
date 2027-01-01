@@ -18,12 +18,15 @@ export function MonthCalendar({
   today,
   picked,
   onPick,
+  showTip,
 }: {
   month: DiaryMonth
   today: IsoDate
   /** The day last tapped, shown as chosen. */
   picked: IsoDate | undefined
   onPick: (date: IsoDate) => void
+  /** Says what a tap does. For someone who has not written in the diary yet. */
+  showTip: boolean
 }) {
   const days = new Map(month.days.map((day) => [day.date, day]))
 
@@ -109,13 +112,13 @@ export function MonthCalendar({
           </div>
         ))}
       </div>
-      <CalendarKey />
+      <CalendarKey showTip={showTip} />
     </div>
   )
 }
 
 /** What the marks in the calendar mean. Not read out: each day already says it in words. */
-function CalendarKey() {
+function CalendarKey({ showTip }: { showTip: boolean }) {
   return (
     <div className="flex flex-col gap-1 text-xs text-ink-muted">
       <p aria-hidden className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -132,7 +135,7 @@ function CalendarKey() {
           Today
         </span>
       </p>
-      <p>Tap a date to find it in the list.</p>
+      {showTip && <p>Tap a date to find it in the list.</p>}
     </div>
   )
 }
