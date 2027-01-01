@@ -10,9 +10,21 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 /**
  * One month of the diary as a calendar. A dot marks a day with a dinner written down, a face
- * marks a day that felt bad. Tapping a day opens it.
+ * marks a day that felt bad. Tapping a day shows it in the list; a day the list does not
+ * reach opens straight away.
  */
-export function MonthCalendar({ month, today }: { month: DiaryMonth; today: IsoDate }) {
+export function MonthCalendar({
+  month,
+  today,
+  picked,
+  onPick,
+}: {
+  month: DiaryMonth
+  today: IsoDate
+  /** The day last tapped, shown as chosen. */
+  picked: IsoDate | undefined
+  onPick: (date: IsoDate) => void
+}) {
   const days = new Map(month.days.map((day) => [day.date, day]))
 
   return (
@@ -52,7 +64,22 @@ export function MonthCalendar({ month, today }: { month: DiaryMonth; today: IsoD
               eaten.length > 0 ? eaten.join(', ') : 'no dinner written down',
               ...(bad ? ['felt bad'] : []),
             ].join(', ')
-            return (
+            const look = cx(
+              'pressable flex min-h-14 flex-col items-center gap-1 rounded-control pt-1.5 text-sm font-bold',
+              bad ? 'bg-warning-soft text-on-warning-soft' : 'bg-surface',
+              date === today && 'inset-ring-2 inset-ring-primary',
+              date === picked && 'inset-ring-2 inset-ring-ink',
+            )
+            const marks = (
+              <>
+                {number}
+                <span aria-hidden className="flex items-center gap-1">
+                  {eaten.length > 0 && <span className="size-2 rounded-full bg-accent" />}
+                  {bad && <Frown className="size-5" />}
+                </span>
+              </>
+            )
+            return day === undefined ? (
               <Link
                 key={date}
                 role="gridcell"
@@ -60,18 +87,22 @@ export function MonthCalendar({ month, today }: { month: DiaryMonth; today: IsoD
                 replace
                 preventScrollReset
                 aria-label={said}
-                className={cx(
-                  'pressable flex min-h-14 flex-col items-center gap-1 rounded-control pt-1.5 text-sm font-bold',
-                  bad ? 'bg-warning-soft text-on-warning-soft' : 'bg-surface',
-                  date === today && 'inset-ring-2 inset-ring-primary',
-                )}
+                className={look}
               >
-                {number}
-                <span aria-hidden className="flex items-center gap-1">
-                  {eaten.length > 0 && <span className="size-2 rounded-full bg-accent" />}
-                  {bad && <Frown className="size-5" />}
-                </span>
+                {marks}
               </Link>
+            ) : (
+              <button
+                key={date}
+                type="button"
+                role="gridcell"
+                aria-label={said}
+                aria-selected={date === picked}
+                onClick={() => onPick(date)}
+                className={look}
+              >
+                {marks}
+              </button>
             )
           })}
         </div>

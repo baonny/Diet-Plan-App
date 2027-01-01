@@ -2,6 +2,7 @@ import { ChevronRight, Frown } from 'lucide-react'
 import { Link } from 'react-router'
 import { eatenWords, isBadDay, type DiaryDay } from '../../core/diary'
 import type { IsoDate } from '../../core/types'
+import { cx } from '../../ui/cx'
 import { DayMarks } from './DayMarks'
 import { dayTitle } from './words'
 
@@ -9,13 +10,15 @@ interface DayRowProps {
   day: DiaryDay
   today: IsoDate
   id?: string
+  /** Picked in the calendar: the row stands out. */
+  picked?: boolean
 }
 
 /**
  * One day of the diary: what was eaten, how it felt and the note. Tapping it opens the day,
  * over the diary and without adding a step to go back through.
  */
-export function DayRow({ day, today, id }: DayRowProps) {
+export function DayRow({ day, today, id, picked = false }: DayRowProps) {
   const eaten = eatenWords(day)
   const { note } = day.notes
 
@@ -25,7 +28,10 @@ export function DayRow({ day, today, id }: DayRowProps) {
       to={`/diary/${day.date}`}
       replace
       preventScrollReset
-      className="pressable flex min-h-14 items-center gap-2 rounded-control px-2 py-2.5"
+      className={cx(
+        'pressable flex min-h-14 items-center gap-2 rounded-control px-2 py-2.5',
+        picked && 'bg-tint',
+      )}
     >
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="text-sm font-bold text-ink-muted">{dayTitle(day.date, today)}</span>

@@ -7,7 +7,6 @@ import { diary, firstDiaryDay } from '../core/diary'
 import { Banner } from '../ui/Banner'
 import { Card } from '../ui/Card'
 import { PageHeader } from '../ui/PageHeader'
-import { SegmentedControl } from '../ui/SegmentedControl'
 import { DayNoteSheet } from './diary/DayNoteSheet'
 import { DayRow } from './diary/DayRow'
 import { MonthCalendar } from './diary/MonthCalendar'
@@ -15,11 +14,6 @@ import { MonthFold } from './diary/MonthFold'
 import { byMonth, diaryStart, openAtFirst } from './diary/months'
 import { NotFoundScreen } from './NotFoundScreen'
 import { PlainList } from './recipes/PlainList'
-
-const VIEWS = [
-  { value: 'list', label: 'List' },
-  { value: 'calendar', label: 'Calendar' },
-] as const
 
 function rowId(date: string): string {
   return `day-${date}`
@@ -35,7 +29,8 @@ export function DiaryScreen() {
   const doc = useDoc()
   const today = useToday()
   const opened = date !== undefined && isDay(date) && date <= today ? date : undefined
-  const [view, setView] = useState<(typeof VIEWS)[number]['value']>('list')
+  // The day last tapped in a calendar: its row in the list stands out.
+  const [picked, setPicked] = useState<string>()
   // The day the diary was first shown on, if any: its month starts out unfolded.
   const [openedFirst] = useState(opened)
   // The months the person folded or unfolded by hand. The others follow openAtFirst.
@@ -54,6 +49,11 @@ export function DiaryScreen() {
   // An address with something other than a day that has come: nothing to show.
   if (date !== undefined && opened === undefined) return <NotFoundScreen />
 
+  function pick(day: string) {
+    setPicked(day)
+    document.getElementById(rowId(day))?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }
+
   const firstEntry = firstDiaryDay(doc)
   const months = byMonth(diary(doc, diaryStart(firstEntry, today), today))
   const unfolded = openAtFirst(today, openedFirst)
@@ -62,12 +62,6 @@ export function DiaryScreen() {
     <>
       <PageHeader title="Diary" />
       <div className="flex flex-col gap-4">
-        <SegmentedControl
-          label="How to show the days"
-          options={VIEWS}
-          value={view}
-          onChange={setView}
-        />
         {firstEntry === null && (
           <Banner>
             Dinners you tick off on your plan show up here. Tap a day to add what you ate or how you
@@ -81,19 +75,26 @@ export function DiaryScreen() {
             open={folds[month.month] ?? unfolded.includes(month.month)}
             onToggle={(open) => setFolds((before) => ({ ...before, [month.month]: open }))}
           >
-            {view === 'calendar' ? (
-              <MonthCalendar month={month} today={today} />
-            ) : (
-              <Card className="mt-2 px-2 py-1">
+            {/* The calendar over the list on phones, beside it where there is room. */}
+            <div className="lg:grid lg:grid-cols-[20rem_1fr] lg:items-start lg:gap-6">
+              <div className="lg:sticky lg:top-4">
+                <MonthCalendar month={month} today={today} picked={picked} onPick={pick} />
+              </div>
+              <Card className="mt-3 px-2 py-1 lg:mt-2">
                 <PlainList className="divide-y divide-line">
                   {month.days.map((day) => (
                     <li key={day.date}>
-                      <DayRow day={day} today={today} id={rowId(day.date)} />
+                      <DayRow
+                        day={day}
+                        today={today}
+                        id={rowId(day.date)}
+                        picked={day.date === picked}
+                      />
                     </li>
                   ))}
                 </PlainList>
               </Card>
-            )}
+            </div>
           </MonthFold>
         ))}
       </div>
