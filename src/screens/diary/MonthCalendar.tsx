@@ -1,5 +1,4 @@
 import { Frown } from 'lucide-react'
-import { Link } from 'react-router'
 import { eatenWords, isBadDay } from '../../core/diary'
 import type { IsoDate } from '../../core/types'
 import { cx } from '../../ui/cx'
@@ -10,8 +9,8 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 /**
  * One month of the diary as a calendar. A dot marks a day with a dinner written down, a face
- * marks a bad day. Tapping a day shows it in the list; a day the list does not reach opens
- * straight away. A key under the calendar says what the marks mean.
+ * marks a day that felt bad. Tapping a day shows it in the list. A key under the calendar
+ * says what the marks mean.
  */
 export function MonthCalendar({
   month,
@@ -83,19 +82,7 @@ export function MonthCalendar({
                   </span>
                 </>
               )
-              return day === undefined ? (
-                <Link
-                  key={date}
-                  role="gridcell"
-                  to={`/diary/${date}`}
-                  replace
-                  preventScrollReset
-                  aria-label={said}
-                  className={look}
-                >
-                  {marks}
-                </Link>
-              ) : (
+              return (
                 <button
                   key={date}
                   type="button"
