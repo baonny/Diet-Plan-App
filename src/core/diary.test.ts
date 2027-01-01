@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest'
 import {
-  badDays,
   dayNotes,
   diary,
   eatenWords,
@@ -300,44 +299,6 @@ describe('firstDiaryDay', () => {
     expect(firstDiaryDay(docWith(dishes, { '2027-01-02': { note: 'Started the diary' } }))).toBe(
       '2027-01-02',
     )
-  })
-})
-
-describe('badDays', () => {
-  const doc = docWith(
-    [
-      dish('a', 'stew', cooked('2027-01-04')),
-      dish('b', 'curry', cooked('2027-01-05')),
-      dish('c', 'tacos', out('2027-01-08', null)),
-    ],
-    {
-      '2027-01-03': { feeling: 'good' },
-      '2027-01-05': { feeling: 'bad' },
-      '2027-01-06': { feeling: 'so-so' },
-      '2027-01-09': { stomachAche: true, ate: 'Leftover pizza' },
-    },
-  )
-
-  test('lists the days that felt bad, latest first', () => {
-    expect(badDays(doc).map(({ day }) => day.date)).toEqual(['2027-01-09', '2027-01-05'])
-  })
-
-  test('each with what was eaten that day and the day before', () => {
-    const eaten = badDays(doc).map(({ day, dayBefore }) => [
-      dayBefore.date,
-      eatenWords(dayBefore),
-      eatenWords(day),
-    ])
-    expect(eaten).toEqual([
-      ['2027-01-08', ['Ate out or takeout'], ['Leftover pizza']],
-      ['2027-01-04', ['Stew'], ['Curry']],
-    ])
-  })
-
-  test('a day that was cleared is no longer listed', () => {
-    const cleared = apply(doc, updateDay('2027-01-05', { feeling: null }))
-    expect(badDays(cleared).map(({ day }) => day.date)).toEqual(['2027-01-09'])
-    expect(badDays(docWith([]))).toEqual([])
   })
 })
 

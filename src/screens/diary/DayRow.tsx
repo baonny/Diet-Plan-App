@@ -1,6 +1,6 @@
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Frown } from 'lucide-react'
 import { Link } from 'react-router'
-import { eatenWords, type DiaryDay } from '../../core/diary'
+import { eatenWords, isBadDay, type DiaryDay } from '../../core/diary'
 import type { IsoDate } from '../../core/types'
 import { DayMarks } from './DayMarks'
 import { dayTitle } from './words'
@@ -8,8 +8,6 @@ import { dayTitle } from './words'
 interface DayRowProps {
   day: DiaryDay
   today: IsoDate
-  /** Said before the date, such as "The day before". */
-  label?: string
   id?: string
 }
 
@@ -17,7 +15,7 @@ interface DayRowProps {
  * One day of the diary: what was eaten, how it felt and the note. Tapping it opens the day,
  * over the diary and without adding a step to go back through.
  */
-export function DayRow({ day, today, label, id }: DayRowProps) {
+export function DayRow({ day, today, id }: DayRowProps) {
   const eaten = eatenWords(day)
   const { note } = day.notes
 
@@ -30,10 +28,7 @@ export function DayRow({ day, today, label, id }: DayRowProps) {
       className="pressable flex min-h-14 items-center gap-2 rounded-control px-2 py-2.5"
     >
       <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="text-sm font-bold text-ink-muted">
-          {label !== undefined && `${label}: `}
-          {dayTitle(day.date, today)}
-        </span>
+        <span className="text-sm font-bold text-ink-muted">{dayTitle(day.date, today)}</span>
         {eaten.length === 0 ? (
           <span className="text-ink-muted">No dinner written down</span>
         ) : (
@@ -49,6 +44,9 @@ export function DayRow({ day, today, label, id }: DayRowProps) {
           <span className="line-clamp-3 text-sm wrap-anywhere text-ink-muted">{note}</span>
         )}
       </span>
+      {isBadDay(day.notes) && (
+        <Frown aria-label="Felt bad" className="size-6 shrink-0 text-on-warning-soft" />
+      )}
       <ChevronRight aria-hidden className="size-5 shrink-0 text-ink-muted" />
     </Link>
   )

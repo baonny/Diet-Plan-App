@@ -1,0 +1,81 @@
+import { Frown } from 'lucide-react'
+import { Link } from 'react-router'
+import { eatenWords, isBadDay } from '../../core/diary'
+import type { IsoDate } from '../../core/types'
+import { cx } from '../../ui/cx'
+import { calendarWeeks, type DiaryMonth } from './months'
+import { dayTitle } from './words'
+
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+
+/**
+ * One month of the diary as a calendar. A dot marks a day with a dinner written down, a face
+ * marks a day that felt bad. Tapping a day opens it.
+ */
+export function MonthCalendar({ month, today }: { month: DiaryMonth; today: IsoDate }) {
+  const days = new Map(month.days.map((day) => [day.date, day]))
+
+  return (
+    <div role="grid" aria-label={month.title} className="mt-2 flex flex-col gap-1">
+      <div role="row" className="grid grid-cols-7 gap-1">
+        {WEEKDAYS.map((name) => (
+          <span
+            key={name}
+            role="columnheader"
+            className="text-center text-xs font-bold text-ink-muted"
+          >
+            {name}
+          </span>
+        ))}
+      </div>
+      {calendarWeeks(month.month).map((week, row) => (
+        <div key={row} role="row" className="grid grid-cols-7 gap-1">
+          {week.map((date, column) => {
+            if (date === null) return <span key={column} role="gridcell" />
+            const number = Number(date.slice(8))
+            if (date > today) {
+              return (
+                <span
+                  key={date}
+                  role="gridcell"
+                  className="flex min-h-14 items-start justify-center pt-1.5 text-sm text-ink-muted/60"
+                >
+                  {number}
+                </span>
+              )
+            }
+            const day = days.get(date)
+            const eaten = day === undefined ? [] : eatenWords(day)
+            const bad = day !== undefined && isBadDay(day.notes)
+            const said = [
+              dayTitle(date, today),
+              eaten.length > 0 ? eaten.join(', ') : 'no dinner written down',
+              ...(bad ? ['felt bad'] : []),
+            ].join(', ')
+            return (
+              <Link
+                key={date}
+                role="gridcell"
+                to={`/diary/${date}`}
+                replace
+                preventScrollReset
+                aria-label={said}
+                className={cx(
+                  'pressable flex min-h-14 flex-col items-center gap-1 rounded-control pt-1.5 text-sm font-bold',
+                  bad ? 'bg-warning-soft text-on-warning-soft' : 'bg-surface',
+                  date === today && 'inset-ring-2 inset-ring-primary',
+                )}
+              >
+                {number}
+                <span aria-hidden className="flex items-center gap-1">
+                  {eaten.length > 0 && <span className="size-2 rounded-full bg-accent" />}
+                  {bad && <Frown className="size-5" />}
+                </span>
+              </Link>
+            )
+          })}
+        </div>
+      ))}
+    </div>
+  )
+}

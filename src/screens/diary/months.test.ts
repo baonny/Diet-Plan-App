@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { DayNotes, DiaryDay } from '../../core/diary'
-import { byMonth, diaryStart, monthOf, openAtFirst } from './months'
+import { byMonth, calendarWeeks, diaryStart, monthOf, openAtFirst } from './months'
 
 const NOTHING: DayNotes = {
   feeling: null,
@@ -73,5 +73,28 @@ describe('openAtFirst', () => {
   test('the month of the day the diary was opened on is unfolded too', () => {
     expect(openAtFirst('2027-01-20', '2026-10-03')).toEqual(['2027-01', '2026-10'])
     expect(openAtFirst('2027-01-20', '2027-01-03')).toEqual(['2027-01'])
+  })
+})
+
+describe('calendarWeeks', () => {
+  test('lays a month out in weeks that start on Monday', () => {
+    // 1 January 2027 is a Friday and the month has 31 days.
+    const weeks = calendarWeeks('2027-01')
+    expect(weeks[0]).toEqual([null, null, null, null, '2027-01-01', '2027-01-02', '2027-01-03'])
+    expect(weeks).toHaveLength(5)
+    expect(weeks[4]).toEqual([
+      '2027-01-25',
+      '2027-01-26',
+      '2027-01-27',
+      '2027-01-28',
+      '2027-01-29',
+      '2027-01-30',
+      '2027-01-31',
+    ])
+  })
+
+  test('a month that starts on a Monday has no empty places before it', () => {
+    expect(calendarWeeks('2027-02')[0]?.[0]).toBe('2027-02-01')
+    expect(calendarWeeks('2027-02')).toHaveLength(4)
   })
 })

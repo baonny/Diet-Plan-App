@@ -126,26 +126,6 @@ export function firstDiaryDay(doc: Doc): IsoDate | null {
   return [...mealsByDay(doc).keys(), ...written].toSorted()[0] ?? null
 }
 
-/** A day that felt bad, with the day before it: what was eaten on either may be the cause. */
-export interface BadDay {
-  day: DiaryDay
-  dayBefore: DiaryDay
-}
-
-/** "Days I felt bad": every such day, latest first, with what was eaten then and the day before. */
-export function badDays(doc: Doc): BadDay[] {
-  const meals = mealsByDay(doc)
-  return live(doc.days)
-    .filter(isBadDay)
-    .map((day) => day.id)
-    .toSorted()
-    .toReversed()
-    .map((date) => ({
-      day: diaryDay(doc, meals, date),
-      dayBefore: diaryDay(doc, meals, addDays(date, -1)),
-    }))
-}
-
 /**
  * How a recipe sat: on how many days it was eaten (cooked, or as leftovers), and how many of
  * those were bad days. For "You felt bad on 2 of the 5 days you ate this".

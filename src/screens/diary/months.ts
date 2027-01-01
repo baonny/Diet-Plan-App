@@ -48,3 +48,17 @@ export function openAtFirst(today: IsoDate, openedOn?: IsoDate): string[] {
   const dates = [today, addDays(today, -6), ...(openedOn === undefined ? [] : [openedOn])]
   return [...new Set(dates.map(monthOf))]
 }
+
+/**
+ * A month ("2027-01") as rows of seven days, Monday first, for a calendar. The places before
+ * its first day and after its last are null.
+ */
+export function calendarWeeks(month: string): (IsoDate | null)[][] {
+  const first = `${month}-01`
+  // 1 January 1970 was a Thursday; this gives Monday 0 to Sunday 6.
+  const weekday = (((Date.parse(first) / 86_400_000 + 3) % 7) + 7) % 7
+  const cells: (IsoDate | null)[] = Array.from({ length: weekday }, () => null)
+  for (let day = first; monthOf(day) === month; day = addDays(day, 1)) cells.push(day)
+  while (cells.length % 7 !== 0) cells.push(null)
+  return Array.from({ length: cells.length / 7 }, (_, week) => cells.slice(week * 7, week * 7 + 7))
+}
