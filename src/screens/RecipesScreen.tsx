@@ -92,20 +92,24 @@ export function RecipesScreen() {
               <Section
                 title={protein.name}
                 count={recipes.length}
-                action={protein.deleted ? <Chip tone="muted">removed</Chip> : undefined}
+                action={
+                  protein.deleted ? (
+                    <Chip tone="muted">removed</Chip>
+                  ) : (
+                    <ButtonLink
+                      variant="ghost"
+                      icon={Plus}
+                      to={`/recipes/new?protein=${encodeURIComponent(protein.id)}`}
+                    >
+                      Add<span className="sr-only"> a {protein.name} recipe</span>
+                    </ButtonLink>
+                  )
+                }
               >
                 {recipes.length > 0 ? (
                   <RecipeGrid recipes={recipes} today={today} order={order} />
                 ) : (
-                  <p className="flex flex-wrap items-center text-ink-muted">
-                    No {protein.name} recipes yet.
-                    <ButtonLink
-                      variant="ghost"
-                      to={`/recipes/new?protein=${encodeURIComponent(protein.id)}`}
-                    >
-                      Add one<span className="sr-only"> {protein.name} recipe</span>
-                    </ButtonLink>
-                  </p>
+                  <p className="text-ink-muted">No {protein.name} recipes yet.</p>
                 )}
               </Section>
             </JumpTarget>
