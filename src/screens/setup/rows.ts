@@ -78,3 +78,20 @@ export function rowsToSave(rows: Group[], suggested: Group[]): Group[] {
       row.count > 0 || suggested.some((group) => sameProteins(group.proteinIds, row.proteinIds)),
   )
 }
+
+/**
+ * The rows after the proteins in use changed while the step is open: a protein that was just
+ * added gets a row with no days, after the other single proteins. The same rows are given
+ * back when nothing is missing.
+ */
+export function withNewProteins(doc: Doc, rows: Group[], newId: () => Id): Group[] {
+  const missing = activeProteins(doc).filter(
+    ({ id }) => !rows.some((row) => sameProteins(row.proteinIds, [id])),
+  )
+  if (missing.length === 0) return rows
+  return [
+    ...rows.filter((row) => !isEitherOr(row)),
+    ...missing.map(({ id }) => ({ id: newId(), proteinIds: [id], count: 0 })),
+    ...rows.filter(isEitherOr),
+  ]
+}

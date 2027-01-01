@@ -1,8 +1,16 @@
 import { describe, expect, test } from 'vitest'
 import { emptyDoc, putRow } from '../../core/doc'
-import { removeProtein } from '../../core/proteins'
+import { addProtein, removeProtein } from '../../core/proteins'
 import type { Doc, Group } from '../../core/types'
-import { isEitherOr, planRows, rowsToSave, sameDays, sameProteins, startingRows } from './rows'
+import {
+  isEitherOr,
+  planRows,
+  rowsToSave,
+  sameDays,
+  sameProteins,
+  startingRows,
+  withNewProteins,
+} from './rows'
 
 /** Hands out "row-1", "row-2" ... so the ids in the results can be told apart. */
 function rowIds() {
@@ -186,5 +194,30 @@ describe('sameDays', () => {
     expect(sameDays([group('g1', ['beef'], 2), group('g2', ['chicken', 'tofu'], 0)], groups)).toBe(
       false,
     )
+  })
+})
+
+describe('withNewProteins', () => {
+  const ids = () => {
+    let next = 0
+    return () => `row-${next++}`
+  }
+
+  test('a protein added while the step is open gets a row with no days, before the either-or groups', () => {
+    const doc = emptyDoc()
+    const eitherOr: Group = { id: 'flex', proteinIds: ['chicken', 'tofu'], count: 5 }
+    const rows = [...startingRows(doc, [], ids()), eitherOr]
+    const added = addProtein('Lamb')(doc, { stamp: 5, today: '2027-01-04', newId: () => 'x' })
+
+    const after = withNewProteins(added, rows, () => 'new-row')
+    expect(after).toHaveLength(rows.length + 1)
+    expect(after.at(-1)).toBe(eitherOr)
+    expect(after.at(-2)).toEqual({ id: 'new-row', proteinIds: ['lamb'], count: 0 })
+  })
+
+  test('gives the same rows back when every protein has its row', () => {
+    const doc = emptyDoc()
+    const rows = startingRows(doc, [], ids())
+    expect(withNewProteins(doc, rows, ids())).toBe(rows)
   })
 })

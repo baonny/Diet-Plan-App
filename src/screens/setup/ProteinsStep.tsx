@@ -1,19 +1,20 @@
-import { Beef } from 'lucide-react'
-import { useId, useRef, type Ref } from 'react'
+import { Beef, Plus } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type Ref } from 'react'
 import { useDoc } from '../../app/store'
 import { planDays } from '../../core/dates'
 import { daysLeft, previousPlan } from '../../core/plans'
 import type { Group, IsoDate, PlanKind } from '../../core/types'
 import { Button } from '../../ui/Button'
-import { ButtonLink } from '../../ui/ButtonLink'
 import { EmptyState } from '../../ui/EmptyState'
 import { AddEitherOrGroup } from './AddEitherOrGroup'
 import { BottomBar } from '../../ui/BottomBar'
 import { Section } from '../../ui/Section'
+import { Sheet } from '../../ui/Sheet'
+import { AddProtein } from '../recipes/AddProtein'
 import { DaysCounter } from './DaysCounter'
 import { DaysRows } from './DaysRows'
 import { LastPlanNote } from './LastPlanNote'
-import { isEitherOr } from './rows'
+import { isEitherOr, withNewProteins } from './rows'
 import { count } from './words'
 
 interface ProteinsStepProps {
@@ -43,6 +44,13 @@ export function ProteinsStep({
   const doc = useDoc()
   const counterId = useId()
   const addGroupButton = useRef<HTMLButtonElement>(null)
+  const [addingProtein, setAddingProtein] = useState(false)
+
+  // A protein added from here (or on the other device) gets its row straight away.
+  useEffect(() => {
+    const next = withNewProteins(doc, rows, () => crypto.randomUUID())
+    if (next !== rows) onRows(next)
+  }, [doc, rows, onRows])
 
   const days = planDays(kind, startDate)
   const left = daysLeft(kind, startDate, rows, carried)
@@ -65,8 +73,8 @@ export function ProteinsStep({
             <EmptyState
               icon={Beef}
               title="No proteins yet"
-              text="Add a protein in Settings, then come back to make your plan."
-              action={<ButtonLink to="/settings/proteins">Go to proteins</ButtonLink>}
+              text="Add the proteins you eat, then share the days out over them."
+              action={<Button onClick={() => setAddingProtein(true)}>Add a protein</Button>}
             />
           )}
           <DaysRows rows={rows} onRows={onRows} left={left} addGroupButton={addGroupButton} />
@@ -77,6 +85,24 @@ export function ProteinsStep({
             days={Math.max(left, 1)}
             onAdd={(group) => onRows([...rows, group])}
           />
+          {rows.length > 0 && (
+            <Button
+              variant="secondary"
+              icon={Plus}
+              className="self-start"
+              onClick={() => setAddingProtein(true)}
+            >
+              Add a protein
+            </Button>
+          )}
+          <Sheet
+            open={addingProtein}
+            onClose={() => setAddingProtein(false)}
+            title="Add a protein"
+            footer={<Button onClick={() => setAddingProtein(false)}>Done</Button>}
+          >
+            <AddProtein />
+          </Sheet>
         </Section>
       </div>
 
