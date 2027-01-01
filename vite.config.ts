@@ -3,6 +3,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { localCopy } from './dev/localCopy.ts'
 
 /**
  * Tells the browser what the published app may do: load its own files and talk to GitHub's
@@ -39,6 +40,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     contentSecurityPolicy(),
+    localCopy(),
     VitePWA({
       // A new version waits until the user agrees to reload (see src/app/UpdatePrompt.tsx).
       registerType: 'prompt',
