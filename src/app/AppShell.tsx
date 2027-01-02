@@ -1,5 +1,5 @@
 import { BookOpen, CalendarDays, NotebookPen, Settings, ShoppingBasket } from 'lucide-react'
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { Link, Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { SyncStatusIcon } from '../screens/settings/SyncStatusIcon'
 import { isPaused, statusLook } from '../screens/settings/syncStatus'
@@ -32,12 +32,35 @@ function screenOf(path: string): string {
 }
 
 /**
+ * iPhones sometimes keep measuring the screen as it was with the keyboard open, which leaves the
+ * tab bar in the middle of it. Setting the scroll position again, to where it is, makes the
+ * page measure itself afresh: when the keyboard has closed and when the app comes back.
+ */
+function useFreshLayout() {
+  useEffect(() => {
+    const settle = () =>
+      requestAnimationFrame(() => window.scrollTo(window.scrollX, window.scrollY))
+    // Only a box that was typed in brings the keyboard, so only leaving one counts.
+    const onFocusOut = (event: FocusEvent) =>
+      event.target instanceof Element && event.target.matches('input, textarea') && settle()
+    const onVisible = () => document.visibilityState === 'visible' && settle()
+    document.addEventListener('focusout', onFocusOut)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      document.removeEventListener('focusout', onFocusOut)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [])
+}
+
+/**
  * The frame around every screen: the tabs (a bar along the bottom on phones, a rail down the
  * left side from 1024px) and the column the screen itself is shown in.
  */
 export function AppShell() {
   const { pathname } = useLocation()
   const main = useRef<HTMLElement>(null)
+  useFreshLayout()
   const currentTab = tabOf(pathname)
   const syncStatus = useSyncStatus()
   // While sync is paused, the tab that leads to its fix carries a dot.
