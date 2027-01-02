@@ -56,6 +56,7 @@ export function emptyDoc(): Doc {
     dishes: {},
     groceryTicks: {},
     groceryItems: {},
+    groceryHabits: {},
     days: {},
   }
 }
@@ -93,6 +94,14 @@ function fromVersion1(file: object): object {
   return { groceryItems: {}, days: {}, ...file, schemaVersion: 2 }
 }
 
+/** Version 3 added one table, which starts empty. */
+function fromVersion2(file: object): object {
+  return { groceryHabits: {}, ...file, schemaVersion: 3 }
+}
+
+/** Each step brings a file one version further, up to this one. */
+const upgrades: Record<number, (file: object) => object> = { 1: fromVersion1, 2: fromVersion2 }
+
 /**
  * Checks data that comes from outside the app (the synced file, or what an older version
  * saved on this device) before anything trusts it, and brings an older file up to date.
@@ -102,6 +111,12 @@ export function parseDoc(input: unknown): ParseResult {
   const { app, schemaVersion } = input as { app?: unknown; schemaVersion?: unknown }
   if (app !== APP_ID || typeof schemaVersion !== 'number') return { ok: false, reason: 'not-ours' }
   if (schemaVersion > SCHEMA_VERSION) return { ok: false, reason: 'newer' }
-  const parsed = v.safeParse(DocSchema, schemaVersion === 1 ? fromVersion1(input) : input)
+  let file: object = input
+  for (let version = schemaVersion; version < SCHEMA_VERSION; version += 1) {
+    const upgrade = upgrades[version]
+    if (upgrade === undefined) return { ok: false, reason: 'invalid' }
+    file = upgrade(file)
+  }
+  const parsed = v.safeParse(DocSchema, file)
   return parsed.success ? { ok: true, doc: parsed.output } : { ok: false, reason: 'invalid' }
 }

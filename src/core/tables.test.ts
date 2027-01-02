@@ -45,6 +45,14 @@ const ROWS: { [T in TableName]: RowOf<T> } = {
     name: 'Foil',
     ticked: false,
   },
+  groceryHabits: {
+    id: 'salt',
+    updatedAt: 5,
+    deleted: false,
+    name: 'Salt',
+    usuallyAtHome: true,
+    shop: 'Costco',
+  },
   days: {
     id: '2027-01-05',
     updatedAt: 5,

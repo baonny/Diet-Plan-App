@@ -48,8 +48,11 @@ export function groceryList(doc: Doc, planId: Id): GroceryLine[] {
     for (const { name, amount } of recipe.ingredients) {
       const key = groceryKey(name)
       const tick = doc.groceryTicks[lineId(planId, key)]
-      const isTicked = tick?.deleted === false
-      const atHome = isTicked && tick.atHome === true
+      // A line nobody has touched in this plan starts at home when it usually is.
+      const habit = doc.groceryHabits[key]
+      const startsAtHome = tick === undefined && habit?.deleted === false && habit.usuallyAtHome
+      const isTicked = startsAtHome || tick?.deleted === false
+      const atHome = startsAtHome || (tick?.deleted === false && tick.atHome === true)
       const line: GroceryLine = lines.get(key) ?? {
         key,
         name,
@@ -62,7 +65,7 @@ export function groceryList(doc: Doc, planId: Id): GroceryLine[] {
       if (amount !== null) line.amounts.push(amount)
       if (!line.recipeNames.includes(recipe.name)) line.recipeNames.push(recipe.name)
       // What is at home stays at home. What was bought covers the dishes known at that time.
-      const needsMore = isTicked && !atHome && dish.updatedAt > tick.updatedAt
+      const needsMore = tick?.deleted === false && !atHome && dish.updatedAt > tick.updatedAt
       if (needsMore && !line.neededFor.includes(recipe.name)) {
         line.neededFor.push(recipe.name)
         line.ticked = false
@@ -82,9 +85,9 @@ type LineState = 'buy' | 'bought' | 'home'
 function lineState(doc: Doc, planId: Id, key: string): LineState {
   const line = groceryList(doc, planId).find((other) => other.key === key)
   const tick = doc.groceryTicks[lineId(planId, key)]
-  const ticked = line?.ticked ?? tick?.deleted === false
-  if (!ticked) return 'buy'
-  return tick?.atHome === true ? 'home' : 'bought'
+  if (line !== undefined) return !line.ticked ? 'buy' : line.atHome ? 'home' : 'bought'
+  if (tick?.deleted !== false) return 'buy'
+  return tick.atHome === true ? 'home' : 'bought'
 }
 
 function setLine(planId: Id, key: string, state: LineState): Command {

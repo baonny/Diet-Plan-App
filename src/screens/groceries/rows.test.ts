@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import type { GroceryLine } from '../../core/grocery'
 import type { GroceryItem } from '../../core/types'
-import { groceryRows, itemNameError, sectionOf } from './rows'
+import { byShop, groceryRows, itemNameError, sectionOf } from './rows'
 
 function line(name: string, changes: Partial<GroceryLine> = {}): GroceryLine {
   return {
@@ -55,6 +55,31 @@ describe('sectionOf', () => {
   test('an own item is to buy or in the basket', () => {
     expect(section([], [item('Milk')])).toEqual(['toBuy'])
     expect(section([], [item('Milk', true)])).toEqual(['inBasket'])
+  })
+})
+
+describe('byShop', () => {
+  const rows = groceryRows([line('Short rib'), line('Bok choy'), line('Salt')], [item('Eggs')])
+  const shops: Record<string, string> = {
+    'Short rib': 'Costco',
+    Eggs: 'Costco',
+    'Bok choy': 'Asian market',
+  }
+  const shopOf = (name: string) => shops[name] ?? null
+
+  test('the shops come A to Z, then what is bought anywhere, each part A to Z', () => {
+    expect(
+      byShop(rows, shopOf).map((group) => [group.shop, group.rows.map((row) => row.name)]),
+    ).toEqual([
+      ['Asian market', ['Bok choy']],
+      ['Costco', ['Eggs', 'Short rib']],
+      [null, ['Salt']],
+    ])
+  })
+
+  test('with no shop set, everything is one part', () => {
+    expect(byShop(rows, () => null)).toEqual([{ shop: null, rows }])
+    expect(byShop([], shopOf)).toEqual([])
   })
 })
 

@@ -1,4 +1,4 @@
-import { ShoppingBasket } from 'lucide-react'
+import { ListChecks, ShoppingBasket } from 'lucide-react'
 import { useRef } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import { useDoc } from '../app/store'
@@ -18,11 +18,24 @@ import { NoIngredientsNote } from './groceries/NoIngredientsNote'
 import { groceryRows, sectionOf } from './groceries/rows'
 import { recipesWithoutIngredients } from './groceries/withoutIngredients'
 import { PlanNotFound } from './plan/PlanNotFound'
+import { RowLink } from './plan/RowLink'
 
 const planChoices = [
   { value: 'this', label: 'This plan' },
   { value: 'next', label: 'Next plan' },
 ] as const
+
+/** The way to what the app remembers for every list: usual items and their shops. */
+const usualItems = (
+  <div className="mt-6">
+    <RowLink
+      to="/groceries/usual"
+      icon={ListChecks}
+      label="Shops and usual items"
+      note="What you always have at home, and where you buy things"
+    />
+  </div>
+)
 
 export function GroceriesScreen() {
   const { planId } = useParams()
@@ -48,6 +61,7 @@ export function GroceriesScreen() {
           text="Your grocery list builds itself from the dishes you choose."
           action={<ButtonLink to="/plans/new">New plan</ButtonLink>}
         />
+        {usualItems}
       </>
     )
   }
@@ -85,6 +99,7 @@ export function GroceriesScreen() {
         <GroceryLists key={plan.id} planId={plan.id} rows={rows} addInput={addInput} />
       )}
       <NoIngredientsNote recipes={recipesWithoutIngredients(doc, plan.id)} />
+      {usualItems}
     </>
   )
 }

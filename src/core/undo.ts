@@ -36,6 +36,7 @@ export function undoOf(before: Doc, after: Doc): Command {
   const dishes = undoTable(before.dishes, after.dishes)
   const groceryTicks = undoTable(before.groceryTicks, after.groceryTicks)
   const groceryItems = undoTable(before.groceryItems, after.groceryItems)
+  const groceryHabits = undoTable(before.groceryHabits, after.groceryHabits)
   const days = undoTable(before.days, after.days)
   return (doc, { stamp }) => {
     const undone: Doc = {
@@ -46,6 +47,7 @@ export function undoOf(before: Doc, after: Doc): Command {
       dishes: dishes(doc.dishes, stamp),
       groceryTicks: groceryTicks(doc.groceryTicks, stamp),
       groceryItems: groceryItems(doc.groceryItems, stamp),
+      groceryHabits: groceryHabits(doc.groceryHabits, stamp),
       days: days(doc.days, stamp),
     }
     return TABLES.every((table) => undone[table] === doc[table]) ? doc : undone

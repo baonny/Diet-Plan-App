@@ -71,6 +71,7 @@ export function mergeDocs(a: Doc, b: Doc): Doc {
     dishes: mergeTable(a.dishes, b.dishes),
     groceryTicks: mergeTable(a.groceryTicks, b.groceryTicks),
     groceryItems: mergeTable(a.groceryItems, b.groceryItems),
+    groceryHabits: mergeTable(a.groceryHabits, b.groceryHabits),
     days: mergeTable(a.days, b.days),
   })
 }

@@ -5,15 +5,22 @@ import { Card } from '../../ui/Card'
 interface RowProps {
   icon: LucideIcon
   label: string
+  /** A quieter line under the label that says what the row leads to. */
+  note?: string
   /** A short fact shown on the right, such as "12 to buy". */
   detail?: string
 }
 
-function Row({ icon: Icon, label, detail }: RowProps) {
+function Row({ icon: Icon, label, note, detail }: RowProps) {
   return (
     <Card className="flex items-center gap-3">
       <Icon aria-hidden className="size-6 shrink-0 text-primary" />
-      <span className="min-w-0 flex-1 font-bold">{label}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-bold">{label}</span>
+        {note !== undefined && (
+          <span className="block text-sm text-pretty text-ink-muted">{note}</span>
+        )}
+      </span>
       {detail !== undefined && <span className="text-ink-muted">{detail}</span>}
       <ChevronRight aria-hidden className="size-5 shrink-0 text-ink-muted" />
     </Card>

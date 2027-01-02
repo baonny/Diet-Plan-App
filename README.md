@@ -22,7 +22,9 @@ It is free, has no accounts, and keeps your data on your own devices.
   plan.
 - **Grocery list.** Built from the dishes you have not cooked yet, with the same ingredient
   on one line and its amounts added up where they are in the same measure. You can add your
-  own items and mark what you already have at home.
+  own items and mark what you already have at home. The app remembers what you usually have
+  at home (salt, oil) and the shop you usually buy each thing at, so the list to buy is split
+  up by shop.
 - **Diary.** What you ate each day, latest first: the dinners you ticked off on your plans,
   and for any other day a line you write yourself. Each day can also hold how you felt, a
   stomach ache or bloating, and a note. A calendar beside the list marks the days with a

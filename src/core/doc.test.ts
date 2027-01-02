@@ -146,7 +146,13 @@ describe('a file written by version 1 of the app', () => {
   test('opens as this version, with every row as it was and the new tables empty', () => {
     expect(parseDoc(JSON.parse(JSON.stringify(version1)))).toEqual({
       ok: true,
-      doc: { ...version1, schemaVersion: SCHEMA_VERSION, groceryItems: {}, days: {} },
+      doc: {
+        ...version1,
+        schemaVersion: SCHEMA_VERSION,
+        groceryItems: {},
+        groceryHabits: {},
+        days: {},
+      },
     })
   })
 

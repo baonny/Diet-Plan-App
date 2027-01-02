@@ -12,6 +12,7 @@ import { RecipeFormScreen } from '../screens/RecipeFormScreen'
 import { RecipeScreen } from '../screens/RecipeScreen'
 import { RecipesScreen } from '../screens/RecipesScreen'
 import { SettingsScreen } from '../screens/SettingsScreen'
+import { ShoppingScreen } from '../screens/ShoppingScreen'
 import { SyncScreen } from '../screens/SyncScreen'
 import { AppShell } from './AppShell'
 
@@ -31,6 +32,7 @@ export const router = createHashRouter([
       { path: '/plans/:planId/groceries', Component: GroceriesScreen },
       // The grocery list of the current plan.
       { path: '/groceries', Component: GroceriesScreen },
+      { path: '/groceries/usual', Component: ShoppingScreen },
       { path: '/recipes', Component: RecipesScreen },
       { path: '/recipes/new', Component: RecipeFormScreen },
       { path: '/recipes/:recipeId', Component: RecipeScreen },

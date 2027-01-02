@@ -6,7 +6,7 @@ export const APP_ID = 'dinner-plan'
  * The shapes take no field they do not know, so an older version refuses a newer file instead
  * of saving its rows back without the new fields.
  */
-export const SCHEMA_VERSION = 2
+export const SCHEMA_VERSION = 3
 
 export type Id = string
 /** A calendar day in the user's own time zone, written "2027-01-04". Never a timestamp. */
@@ -121,6 +121,22 @@ export const GroceryItemSchema = v.strictObject({
 })
 export type GroceryItem = v.InferOutput<typeof GroceryItemSchema>
 
+/**
+ * What the user told the app about an ingredient, for every plan's grocery list. Its id is the
+ * ingredient's grocery key, so one ingredient is one row everywhere. The row is deleted when
+ * nothing is set any more.
+ */
+export const GroceryHabitSchema = v.strictObject({
+  ...row,
+  /** The ingredient as the user sees it. */
+  name: text,
+  /** True for something that is usually in the house: it starts under "Have at home". */
+  usuallyAtHome: v.boolean(),
+  /** The shop it is usually bought at, or null for anywhere. */
+  shop: v.nullable(text),
+})
+export type GroceryHabit = v.InferOutput<typeof GroceryHabitSchema>
+
 export const FeelingSchema = v.picklist(['good', 'so-so', 'bad'])
 export type Feeling = v.InferOutput<typeof FeelingSchema>
 
@@ -147,6 +163,7 @@ export const DocSchema = v.strictObject({
   dishes: v.record(id, DishSchema),
   groceryTicks: v.record(id, GroceryTickSchema),
   groceryItems: v.record(id, GroceryItemSchema),
+  groceryHabits: v.record(id, GroceryHabitSchema),
   days: v.record(id, DaySchema),
 })
 export type Doc = v.InferOutput<typeof DocSchema>
@@ -158,6 +175,7 @@ export const TABLES = [
   'dishes',
   'groceryTicks',
   'groceryItems',
+  'groceryHabits',
   'days',
 ] as const
 export type TableName = (typeof TABLES)[number]

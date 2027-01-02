@@ -34,6 +34,28 @@ export function sectionOf(row: GroceryRow): SectionName {
   return row.line.ticked ? 'inBasket' : 'toBuy'
 }
 
+/** Rows that are bought at the same shop. `shop` is null for those bought anywhere. */
+export interface ShopGroup {
+  shop: string | null
+  rows: GroceryRow[]
+}
+
+/** The rows split by the shop each is usually bought at: the shops A to Z, then the rest. */
+export function byShop(rows: GroceryRow[], shopOf: (name: string) => string | null): ShopGroup[] {
+  const groups = new Map<string | null, GroceryRow[]>()
+  for (const row of rows) {
+    const shop = shopOf(row.name)
+    groups.set(shop, [...(groups.get(shop) ?? []), row])
+  }
+  return [...groups]
+    .map(([shop, group]) => ({ shop, rows: group }))
+    .toSorted(
+      (a, b) =>
+        Number(a.shop === null) - Number(b.shop === null) ||
+        groceryKey(a.shop ?? '').localeCompare(groceryKey(b.shop ?? '')),
+    )
+}
+
 /** Why a typed name cannot be added to the list, or undefined when it can. */
 export function itemNameError(rows: GroceryRow[], name: string): string | undefined {
   const key = groceryKey(name)
